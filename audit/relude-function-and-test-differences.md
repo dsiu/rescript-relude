@@ -42,6 +42,9 @@ This file lists the non-language-only findings from the function-by-function and
 | `Relude_Extensions_BoundedEnum.inverseMapOrd` | staging/per-call setup difference | Same staged lookup pattern as `inverseMapOrdBy` | Lookup map setup is inside each full call | Same lookup result; staging differs | Source review |
 | `Relude_Js_Json.*` | implementation rewrite | Uses legacy `Js.Json` / dict APIs | Uses `JSON.t` / `JSON.*` APIs | Public JSON behavior is intended to remain the same | JS JSON tests |
 | `Relude_HMap.*` | implementation rewrite | Uses OCaml map support directly | Uses `src/ocaml/ocaml_map.res` compatibility shim | Public HMap behavior is intended to remain the same | HMap tests |
+| `Relude_IO.unsafeRunAsyncPar2` / `unsafeRunAsyncPar3` | bug fix diverging from upstream (PR #1) | No completion guard; multi-shot `Async` callbacks can invoke `onDone` more than once | Guards completion with `isDone` so `onDone` is invoked at most once | Prevents duplicate side effects from multi-shot callbacks | Z3 + Node suite (`verification/io-parallel-error/verify.mjs`) and `Relude_IO_test.res` |
+| `Relude_IO.catchErrorApply` / `flipApply` / `summonErrorApply` | bug fix diverging from upstream (PR #1) | Hand-rolled `Apply` AST rewriters short-circuit on left-hand `Throw` and serialize branches, disagreeing with `unsafeRunAsync` | Delegates to `unsafeRunAsyncPar2` + `Relude_Result.apply`, matching `unsafeRunAsync` and preserving parallelism | Dual-error `Apply` pipelines now observe the same right-hand error as `unsafeRunAsync` | Z3 + Node suite (`verification/io-parallel-error/verify.mjs`) and `Relude_IO_test.res` |
+| `Relude_Extensions_BoundedEnum.fromThenToAsList` | bug fix diverging from upstream (PR #2) | Loops forever on zero step, overshoots interior `finish`, walks past `finish` on wrong direction, and wraps 32-bit `int` | Exhaustive `switch` on `E.compare`, stops at `finish`, returns `list{}` on zero-step/wrong direction, uses overflow-free float stepping | Guaranteed termination, exact bounds, and 32-bit safety | Z3 + Node suite (`verification/bounded-enum-from-then-to/verify.mjs`) and `Relude_Extensions_Enum_test.res` |
 
 ## Test Differences
 
@@ -52,6 +55,8 @@ This file lists the non-language-only findings from the function-by-function and
 | `Relude_String_test` parser failures | Two original runnable parser tests are retained as `Skip.test` entries | documented runtime difference |
 | `Relude_Array_test` | Five port-only regression tests cover `setAt`, `shuffle`, and `shuffleInPlace` | additive port regression coverage |
 | `Relude_RWST_test` | Port-only RWST regression suite | additive coverage for ported transformer behavior |
+| `Relude_IO_test` | Five post-port regression tests for `Par2`/`Par3` duplicate callbacks and `Apply` error precedence (PR #1) | additive bug-fix regression coverage |
+| `Relude_Extensions_Enum_test` | Post-port regression tests for `fromThenToAsList` zero step, interior finish, wrong direction, and 32-bit bounds (PR #2) | additive bug-fix regression coverage |
 
 ## Conclusion
 

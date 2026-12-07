@@ -58,6 +58,7 @@
 
 ## Upstream Parity & Verification
 - **Upstream API parity**: Preserve exported module shapes, functor signatures, and test suite structure from original Relude; do not add new public helpers or non-upstream test APIs unless explicitly requested
+- **Divergence documentation**: Whenever a bug fix or change intentionally diverges from original Relude or the initial port, document it in [DIVERGENCES.md](DIVERGENCES.md) and [audit/relude-function-and-test-differences.md](audit/relude-function-and-test-differences.md) in the same PR (including upstream behavior, new behavior, verification command, and regression tests)
 - **Signature checks**: Verify public signatures have not drifted (e.g., `npx rescript-tools doc`) after structural refactors
 - **Compiled JS review**: Inspect generated `.res.mjs` output on core module refactors to verify clean exports, inlining, and absence of unintended runtime regressions
 
