@@ -2,7 +2,7 @@
 /**
  * Formal verification suite for Relude_Extensions_BoundedEnum.fromThenToAsList.
  *
- * Sync commit: 2031186 (Merge pull request #1 from dsiu/feat/formal-verification-skill)
+ * Sync commit: 1c5e999 (fix(bounded-enum): fix fromThenToAsList termination, bounds, and 32-bit overflow)
  * Covers: src/extensions/Relude_Extensions_BoundedEnum.res:12-46
  *         (compiled to src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-67)
  *

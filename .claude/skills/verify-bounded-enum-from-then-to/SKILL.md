@@ -1,6 +1,6 @@
 ---
 name: verify-bounded-enum-from-then-to
-description: "Formally verify Relude_Extensions_BoundedEnum.fromThenToAsList (src/extensions/Relude_Extensions_BoundedEnum.res) for termination, boundary overshoot, direction guards, and 32-bit signed integer overflow using Z3 SMT-LIB2 (QF_BV) and exhaustive real-code checks. Use whenever modifying src/extensions/Relude_Extensions_BoundedEnum.res or reviewing PRs touching BoundedEnum range generation."
+description: "Formally verify Relude_Extensions_BoundedEnum.fromThenToAsList (src/extensions/Relude_Extensions_BoundedEnum.res) for termination, boundary overshoot, direction guards, and 32-bit signed integer overflow using Z3 SMT-LIB2 (QF_LIA) and exhaustive real-code checks. Use whenever modifying src/extensions/Relude_Extensions_BoundedEnum.res or reviewing PRs touching BoundedEnum range generation."
 ---
 
 # Verify `Relude_Extensions_BoundedEnum.fromThenToAsList`
@@ -12,12 +12,12 @@ description: "Formally verify Relude_Extensions_BoundedEnum.fromThenToAsList (sr
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `2031186` (`Merge pull request #1 from dsiu/feat/formal-verification-skill`)
+- **Sync commit:** `1c5e999` (`fix(bounded-enum): fix fromThenToAsList termination, bounds, and 32-bit overflow`)
 - **Covered source file and function:**
   - `src/extensions/Relude_Extensions_BoundedEnum.res` (compiled to `src/extensions/Relude_Extensions_BoundedEnum.res.mjs`):
-    - `BoundedEnumExtensions.fromThenToAsList` (`src/extensions/Relude_Extensions_BoundedEnum.res:12-37`, compiled to `src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-51`)
+    - `BoundedEnumExtensions.fromThenToAsList` (`src/extensions/Relude_Extensions_BoundedEnum.res:12-46`, compiled to `src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-67`)
 - **Verification artifacts:**
-  - `verification/bounded-enum-from-then-to/bounded_enum.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_BV`) 32-bit signed bitvector model of the `fromThenToAsList` loop
+  - `verification/bounded-enum-from-then-to/bounded_enum.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_LIA`) model of the `fromThenToAsList` loop over 32-bit signed domains `[lo, hi]` with exact IEEE 754 float step arithmetic and 32-bit `Int.fromFloat` wraparound
   - `verification/bounded-enum-from-then-to/verify.mjs` — Standalone Node ESM runner (zero npm dependencies; runs code-to-model sync check, Z3 model checks, exhaustive 1,728-triple check on a guarded 12-element enum, and extreme 32-bit signed bounds check)
 
 ## Step 1: Check Whether a Change Touches Covered Code
@@ -25,7 +25,7 @@ description: "Formally verify Relude_Extensions_BoundedEnum.fromThenToAsList (sr
 Run:
 
 ```bash
-git diff 2031186 -- src/extensions/Relude_Extensions_BoundedEnum.res
+git diff 1c5e999 -- src/extensions/Relude_Extensions_BoundedEnum.res
 ```
 
 If the diff touches `fromThenToAsList` (or `listAppend` used by it), run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -44,21 +44,19 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node` (tested with Node 26). Runt
 
 The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any check fails.
 
-### Baseline at sync commit `2031186` (2 PASS, 8 FAIL — known pre-fix findings)
+### Baseline at sync commit `1c5e999` (10 PASS, 0 FAIL)
 
-**Checks that pass at baseline (must stay `[PASS]`):**
-1. `code_to_model_sync` — confirms `src/extensions/Relude_Extensions_BoundedEnum.res` and `src/extensions/Relude_Extensions_BoundedEnum.res.mjs` match the modeled `stepInt = nextInt - startInt`, `E.compare(current, finish)`, `currentInt + stepInt`, and `E.toEnum(nextInt)` loop structure.
-2. `real_valid_exact_endpoints` — all 456/456 triples in `{1..12}^3` where `start == finish` or `(finish - start)` is a positive multiple of `step` match the mathematical reference spec.
-
-**Checks that fail at baseline (known bugs in current `fromThenToAsList`):**
-3. `z3:termination_ranking` (`sat`) — when `start == next != finish` (`stepInt = 0`), the loop does not stop and `nextInt' = currentInt`, so `|finish - next'| == |finish - current|` (infinite loop).
-4. `z3:no_boundary_overshoot` (`sat`) — when `start < finish` and `current < finish`, the loop only stops on `current == finish` or `E.toEnum(nextInt') == None`, so e.g. `start=1, next=3, finish=4, hi=12` steps from `3` to `5 > 4`.
-5. `z3:direction_guard` (`sat`) — when `start > finish` and `next >= start` (or `start < finish` and `next <= start`), the loop still steps away from `finish` (e.g. `start=6, next=7, finish=1` steps to `7`).
-6. `z3:no_32bit_overflow` (`sat`) — over full 32-bit signed `[lo, hi]`, `bvsub(next, start)` or `bvadd(current, step)` can wrap around 32-bit signed integer bounds and land back inside `[lo, hi]` on the wrong side of `current`/`finish` (e.g. `start=0, next=1500000000, finish=2147483647, current=1500000000` wraps `1500000000 + 1500000000` to `-1294967296`).
-7. `real_zero_step_terminates` — 132/132 zero-step triples in `{1..12}^3` fail by hitting `LOOP_LIMIT_EXCEEDED` (e.g. `(1, 1, 2)` expected `[]`).
-8. `real_interior_finish_no_overshoot` — 556/700 non-exact interior-finish triples fail by overshooting `finish` (e.g. `(1, 3, 2)` expected `[1]`, got `[1,3,5,7,9,11]`).
-9. `real_wrong_direction_empty` — 440/440 wrong-direction triples fail by emitting values toward the opposite boundary (e.g. `(2, 1, 3)` expected `[]`, got `[2,1]`).
-10. `real_32bit_extreme_bounds` — 546/711 extreme 32-bit triples fail due to wraparound/overshoot/zero-step (e.g. `(-2147483648, -1500000000, -1000000000)` expected `[-2147483648,-1500000000]`, got `THREW LOOP_LIMIT_EXCEEDED`).
+**All 10 checks must report `[PASS]`:**
+1. `code_to_model_sync` — confirms `src/extensions/Relude_Extensions_BoundedEnum.res` and `src/extensions/Relude_Extensions_BoundedEnum.res.mjs` match the modeled `startInt == finishInt`, `validDirection`, `stepFloat`, `nextFloat`, `withinBounds`, `E.toEnum(Int.fromFloat(nextFloat))`, and `List.reverse(nextAcc)` loop structure.
+2. `z3:termination_ranking` (`unsat`) — proved that whenever the loop continues, exact distance `|finishInt - nextInt'| < |finishInt - currentInt|` strictly decreases for all 32-bit signed domains and inputs.
+3. `z3:no_boundary_overshoot` (`unsat`) — proved that `withinBounds` prevents stepping past `finishInt` in either direction.
+4. `z3:direction_guard` (`unsat`) — proved that zero-step and wrong-direction inputs never enter the loop.
+5. `z3:no_32bit_overflow` (`unsat`) — proved that float step arithmetic (`stepFloat`, `nextFloat`) with `withinBounds` never overflows or wraps around 32-bit signed integer bounds before `E.toEnum(Int.fromFloat(nextFloat))`.
+6. `real_valid_exact_endpoints` — all 456/456 triples in `{1..12}^3` where `start == finish` or `(finish - start)` is a positive multiple of `step` match the mathematical reference spec.
+7. `real_zero_step_terminates` — all 132/132 zero-step triples in `{1..12}^3` terminate immediately and match the reference spec.
+8. `real_interior_finish_no_overshoot` — all 700/700 non-exact interior-finish triples in `{1..12}^3` stop at or before `finish` without overshooting.
+9. `real_wrong_direction_empty` — all 440/440 wrong-direction triples in `{1..12}^3` return `[]`.
+10. `real_32bit_extreme_bounds` — all 711/711 extreme 32-bit signed triples match the `BigInt` reference spec with no wraparound or non-termination.
 
 ### Telling a Real Bug from a Modeling Error
 
@@ -77,7 +75,7 @@ When an intended change modifies `fromThenToAsList` in `src/extensions/Relude_Ex
 ## Scope, Bounds, and Assumptions
 
 - **Verified:**
-  - All 32-bit signed domains `[lo, hi]` and all 32-bit signed `(start, next, finish, current)` states in Z3 `QF_BV` for single-step termination ranking, boundary overshoot, direction guard, and 32-bit signed overflow.
+  - All 32-bit signed domains `[lo, hi]` and all 32-bit signed `(start, next, finish, current)` states in Z3 `QF_LIA` for single-step termination ranking, boundary overshoot, direction guard, and 32-bit signed overflow.
   - Exhaustive real-code execution of all $12^3 = 1,728$ `(start, next, finish)` triples on a guarded 12-element enum (`1..12`), with a `toEnum` call cap of 50 to detect non-termination deterministically.
   - Real-code execution of 711 extreme 32-bit signed integer triples across `{-2147483648, -1500000000, -1000000000, -1, 0, 1, 1000000000, 1500000000, 2147483647}` (filtering out valid progressions longer than 20 elements) against a `BigInt` reference specification.
 - **Assumptions:**
