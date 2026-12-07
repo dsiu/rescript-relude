@@ -12,10 +12,10 @@ description: "Formally verify Relude_Throttle and Relude_Debounce timer state ma
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `ffeb25d` (`docs: record post-port divergences from original Relude and require ongoing tracking`)
+- **Sync commit:** `dd801b0` (`fix(timers): fix Throttle and Debounce timer state coherence and re-entrancy`)
 - **Covered source files and functions:**
   - `src/Relude_Throttle.res` (compiled to `src/Relude_Throttle.res.mjs`):
-    - `throttle` (`src/Relude_Throttle.res:22-57`, compiled to `src/Relude_Throttle.res.mjs:6-52`)
+    - `throttle` (`src/Relude_Throttle.res:22-51`, compiled to `src/Relude_Throttle.res.mjs:6-46`)
   - `src/Relude_Debounce.res` (compiled to `src/Relude_Debounce.res.mjs`):
     - `debounce` (`src/Relude_Debounce.res:43-77`, compiled to `src/Relude_Debounce.res.mjs:6-47`)
 - **Verification artifacts:**
@@ -27,7 +27,7 @@ description: "Formally verify Relude_Throttle and Relude_Debounce timer state ma
 Run:
 
 ```bash
-git diff ffeb25d -- src/Relude_Throttle.res src/Relude_Debounce.res
+git diff dd801b0 -- src/Relude_Throttle.res src/Relude_Debounce.res
 ```
 
 If the diff touches `throttle` or `debounce`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -46,21 +46,19 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node` (tested with Node 26). Runt
 
 The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any check fails.
 
-### Baseline at sync commit `ffeb25d` (4 PASS, 6 FAIL — known findings before fix)
+### Baseline at sync commit `dd801b0` (10 PASS, 0 FAIL)
 
-**Passing checks at baseline (4 PASS):**
+**All 10 checks pass (10 PASS, 0 FAIL):**
 1. `code_to_model_sync` — confirms `src/Relude_Throttle.{res,res.mjs}` and `src/Relude_Debounce.{res,res.mjs}` match the modeled timer state machines.
-2. `z3:debounce_normal_coherence` (`unsat`) — proved that normal debounce traces (`call`, `cancel`, `flush`, `timer_fire_normal`) up to 3 steps preserve `hasTimerRef == (activeTimers == 1)` and `activeTimers <= 1`.
-3. `real_throttle_normal_liveness` — all 16 length-4 `{call, timer_fire}` sequences (64 transitions) against compiled `Relude_Throttle.res.mjs` preserve `isThrottled() === (activeTimers === 1)` and `activeTimers <= 1`.
-4. `real_debounce_normal_coherence` — all 256 length-4 `{call, cancel, flush, timer_fire}` sequences (1,024 transitions) against compiled `Relude_Debounce.res.mjs` preserve `isScheduled() === (activeTimers === 1)` and `activeTimers <= 1`.
-
-**Known failing baseline findings at `ffeb25d` (6 FAIL):**
-5. `z3:throttle_coherence_after_cancel` (`sat`) — `call_normal -> cancel` leaves `isThrottled=true, activeTimers=0` because `cancel` clears `timerId` but does not reset `isThrottled := false`.
-6. `z3:throttle_exception_and_reenter_safety` (`sat`) — `call_throw` leaves `isThrottled=true, activeTimers=0` because `f()` runs before `setTimeout` is armed; `call_reenter_cancel` still arms `setTimeout` after `f()` called `cancel()`.
-7. `z3:debounce_reenter_and_throw_safety` (`sat`) — `call -> timer_fire_reenter_call` overwrites the newly scheduled `timerId` with `None` (`hasTimerRef=false, activeTimers=1`, uncancellable leaked timer); `call -> timer_fire_throw` leaves `hasTimerRef=true, activeTimers=0`.
-8. `real_throttle_cancel_coherence` — `call -> cancel -> call` on `Relude_Throttle.res.mjs` leaves `isThrottled()=true, activeTimers=0` and permanently suppresses the second call.
-9. `real_throttle_throw_and_reenter` — throwing in `f()` leaves `isThrottled()=true, activeTimers=0` and permanently bricks the handle; re-entrantly calling `cancel()` inside `f()` still leaves a live timer armed.
-10. `real_debounce_reenter_and_throw` — re-entrantly calling `debounced.f()` inside the timer callback leaks an uncancellable active timer (`isScheduled()=false, activeTimers=1` even after `cancel()`); throwing in the timer callback leaves `isScheduled()=true, activeTimers=0`.
+2. `z3:throttle_coherence_after_cancel` (`unsat`) — proved that all 2-step `{call_normal, cancel, timer_fire}` traces preserve `isThrottled == (activeTimers == 1)` and `activeTimers <= 1`.
+3. `z3:throttle_exception_and_reenter_safety` (`unsat`) — proved that all 2-step traces including `call_throw` and `call_reenter_cancel` preserve `isThrottled == (activeTimers == 1)` and `activeTimers <= 1`, and that re-entrant `cancel()` leaves no live timer armed.
+4. `z3:debounce_normal_coherence` (`unsat`) — proved that normal debounce traces (`call`, `cancel`, `flush`, `timer_fire_normal`) up to 3 steps preserve `hasTimerRef == (activeTimers == 1)` and `activeTimers <= 1`.
+5. `z3:debounce_reenter_and_throw_safety` (`unsat`) — proved that all 3-step traces including `timer_fire_reenter_call` and `timer_fire_throw` preserve `hasTimerRef == (activeTimers == 1)` and `activeTimers <= 1`.
+6. `real_throttle_normal_liveness` — all 16 length-4 `{call, timer_fire}` sequences (64 transitions) against compiled `Relude_Throttle.res.mjs` preserve `isThrottled() === (activeTimers === 1)` and `activeTimers <= 1`.
+7. `real_throttle_cancel_coherence` — `call -> cancel -> call` on `Relude_Throttle.res.mjs` resets `isThrottled()=false, activeTimers=0` and allows the subsequent call to execute `f()`.
+8. `real_throttle_throw_and_reenter` — throwing in `f()` keeps the timer coherent and recovers after `delayMS`; re-entrantly calling `cancel()` inside `f()` clears the armed timer and allows subsequent calls.
+9. `real_debounce_normal_coherence` — all 256 length-4 `{call, cancel, flush, timer_fire}` sequences (1,024 transitions) against compiled `Relude_Debounce.res.mjs` preserve `isScheduled() === (activeTimers === 1)` and `activeTimers <= 1`.
+10. `real_debounce_reenter_and_throw` — re-entrantly calling `debounced.f()` inside the timer callback keeps the new timer tracked and cancellable; throwing in the timer callback leaves `isScheduled()=false, activeTimers=0`.
 
 ### Telling a Real Bug from a Modeling Error
 

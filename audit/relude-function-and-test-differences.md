@@ -45,6 +45,8 @@ This file lists the non-language-only findings from the function-by-function and
 | `Relude_IO.unsafeRunAsyncPar2` / `unsafeRunAsyncPar3` | bug fix diverging from upstream (PR #1) | No completion guard; multi-shot `Async` callbacks can invoke `onDone` more than once | Guards completion with `isDone` so `onDone` is invoked at most once | Prevents duplicate side effects from multi-shot callbacks | Z3 + Node suite (`verification/io-parallel-error/verify.mjs`) and `Relude_IO_test.res` |
 | `Relude_IO.catchErrorApply` / `flipApply` / `summonErrorApply` | bug fix diverging from upstream (PR #1) | Hand-rolled `Apply` AST rewriters short-circuit on left-hand `Throw` and serialize branches, disagreeing with `unsafeRunAsync` | Delegates to `unsafeRunAsyncPar2` + `Relude_Result.apply`, matching `unsafeRunAsync` and preserving parallelism | Dual-error `Apply` pipelines now observe the same right-hand error as `unsafeRunAsync` | Z3 + Node suite (`verification/io-parallel-error/verify.mjs`) and `Relude_IO_test.res` |
 | `Relude_Extensions_BoundedEnum.fromThenToAsList` | bug fix diverging from upstream (PR #2) | Loops forever on zero step, overshoots interior `finish`, walks past `finish` on wrong direction, and wraps 32-bit `int` | Exhaustive `switch` on `E.compare`, stops at `finish`, returns `list{}` on zero-step/wrong direction, uses overflow-free float stepping | Guaranteed termination, exact bounds, and 32-bit safety | Z3 + Node suite (`verification/bounded-enum-from-then-to/verify.mjs`) and `Relude_Extensions_Enum_test.res` |
+| `Relude_Throttle.throttle` | bug fix diverging from upstream (PR #3) | Separate `isThrottled` ref not cleared by `cancel()`; `f()` runs before `setTimeout`, so `cancel()`, exceptions in `f()`, or re-entrant `cancel()` leave flag/timer state incoherent or bricked | Derives `isThrottled()` from `timerId` (`Option.isSome`) and arms `setTimeout` before invoking `f()` | `cancel()`, thrown callbacks, and re-entrant `cancel()` keep throttle state coherent and unbricked | Z3 + Node suite (`verification/throttle-debounce-state/verify.mjs`) and `Relude_Throttle_test.res` |
+| `Relude_Debounce.debounce` | bug fix diverging from upstream (PR #3) | Clears `timerId := None` after `f()` in timer callback; re-entrant calls leak an uncancellable timer and exceptions leave `isScheduled()` stuck `true` | Clears `timerId := None` before invoking `f()` in the `setTimeout` callback | Re-entrant calls stay scheduled/cancellable and thrown callbacks leave `isScheduled()` `false` | Z3 + Node suite (`verification/throttle-debounce-state/verify.mjs`) and `Relude_Debounce_test.res` |
 
 ## Test Differences
 
@@ -57,6 +59,8 @@ This file lists the non-language-only findings from the function-by-function and
 | `Relude_RWST_test` | Port-only RWST regression suite | additive coverage for ported transformer behavior |
 | `Relude_IO_test` | Five post-port regression tests for `Par2`/`Par3` duplicate callbacks and `Apply` error precedence (PR #1) | additive bug-fix regression coverage |
 | `Relude_Extensions_Enum_test` | Post-port regression tests for `fromThenToAsList` zero step, interior finish, wrong direction, and 32-bit bounds (PR #2) | additive bug-fix regression coverage |
+| `Relude_Throttle_test` | Three post-port regression tests for `cancel`, exception in callback, and re-entrant `cancel` (PR #3) | additive bug-fix regression coverage |
+| `Relude_Debounce_test` | Two post-port regression tests for re-entrant call in callback and exception in callback (PR #3) | additive bug-fix regression coverage |
 
 ## Conclusion
 

@@ -1,8 +1,8 @@
 ; Formal SMT-LIB2 model of Relude_Throttle and Relude_Debounce timer state machines
 ; Source:
-;   - src/Relude_Throttle.res:22-51 (pending fix commit)
+;   - src/Relude_Throttle.res:22-51 (sync commit dd801b0)
 ;     Compiled JS: src/Relude_Throttle.res.mjs:6-46
-;   - src/Relude_Debounce.res:43-77 (pending fix commit)
+;   - src/Relude_Debounce.res:43-77 (sync commit dd801b0)
 ;     Compiled JS: src/Relude_Debounce.res.mjs:6-47
 ;
 ; Run with: z3 -smt2 verification/throttle-debounce-state/timer_state.smt2

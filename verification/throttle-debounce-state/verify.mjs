@@ -2,7 +2,7 @@
 /**
  * Formal verification suite for Relude_Throttle and Relude_Debounce timer state machines.
  *
- * Sync commit: pending fix commit
+ * Sync commit: dd801b0 (fix(timers): fix Throttle and Debounce timer state coherence and re-entrancy)
  * Covers:
  *   - src/Relude_Throttle.res:22-51 (compiled to src/Relude_Throttle.res.mjs:6-46)
  *   - src/Relude_Debounce.res:43-77 (compiled to src/Relude_Debounce.res.mjs:6-47)
