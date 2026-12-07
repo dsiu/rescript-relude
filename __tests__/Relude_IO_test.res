@@ -4576,3 +4576,73 @@ describe("IO FS examples", () => {
     )
   )
 })
+
+describe("IO parallel join & Apply error precedence regressions", () => {
+  test("unsafeRunAsyncPar2 ignores duplicate callbacks", () => {
+    let cbA = ref(None)
+    let cbB = ref(None)
+    let ioA = IO.async(cb => cbA := Some(cb))
+    let ioB = IO.async(cb => cbB := Some(cb))
+    let calls = ref(list{})
+    IO.unsafeRunAsyncPar2((a, b) => calls := list{(a, b), ...calls.contents}, ioA, ioB)
+    cbA.contents->(Option.forEach(cb => cb(Ok(1)), _))
+    cbB.contents->(Option.forEach(cb => cb(Ok(2)), _))
+    cbB.contents->(Option.forEach(cb => cb(Ok(3)), _))
+    expect(calls.contents)->toEqual(list{(Ok(1), Ok(2))})
+  })
+
+  test("unsafeRunAsyncPar3 ignores duplicate callbacks", () => {
+    let cbA = ref(None)
+    let cbB = ref(None)
+    let cbC = ref(None)
+    let ioA = IO.async(cb => cbA := Some(cb))
+    let ioB = IO.async(cb => cbB := Some(cb))
+    let ioC = IO.async(cb => cbC := Some(cb))
+    let calls = ref(list{})
+    IO.unsafeRunAsyncPar3((a, b, c) => calls := list{(a, b, c), ...calls.contents}, ioA, ioB, ioC)
+    cbA.contents->(Option.forEach(cb => cb(Ok(1)), _))
+    cbB.contents->(Option.forEach(cb => cb(Ok(2)), _))
+    cbC.contents->(Option.forEach(cb => cb(Ok(3)), _))
+    cbC.contents->(Option.forEach(cb => cb(Ok(4)), _))
+    expect(calls.contents)->toEqual(list{(Ok(1), Ok(2), Ok(3))})
+  })
+
+  testAsync("catchError on nested Apply catches right-hand error", onDone => {
+    let io: IO.t<string, string> = IO.apply(
+      IO.throw("eLeft"),
+      IO.apply(IO.async(cb => cb(Error("ef2"))), IO.pure(1)),
+    )
+    io
+    ->(IO.catchError(e => IO.pure(e), _))
+    ->IO.unsafeRunAsync(
+      result => onDone(expect(result)->toEqual(Ok("ef2"))),
+      _,
+    )
+  })
+
+  testAsync("flip on nested Apply preserves right-hand error", onDone => {
+    let io: IO.t<int, string> = IO.apply(
+      IO.throw("eLeft"),
+      IO.apply(IO.async(cb => cb(Error("ef2"))), IO.pure(1)),
+    )
+    io
+    ->IO.flip
+    ->IO.unsafeRunAsync(
+      result => onDone(expect(result)->toEqual(Ok("ef2"))),
+      _,
+    )
+  })
+
+  testAsync("summonError on Apply with SuspendIO preserves right-hand error", onDone => {
+    let io: IO.t<int, string> = IO.apply(
+      IO.throw("eLeft"),
+      IO.suspendIO(() => IO.throw("e3")),
+    )
+    io
+    ->IO.summonError
+    ->IO.unsafeRunAsync(
+      result => onDone(expect(result)->toEqual(Ok(Error("e3")))),
+      _,
+    )
+  })
+})
