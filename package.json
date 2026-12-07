@@ -9,7 +9,7 @@
     "url": "https://github.com/reazen/relude.git"
   },
   "type": "module",
-  "packageManager": "yarn@4.17.0",
+  "packageManager": "yarn@4.19.0",
   "scripts": {
     "clean": "rescript clean",
     "build": "rescript build",

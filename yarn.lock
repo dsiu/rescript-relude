@@ -5313,10 +5313,10 @@ __metadata:
 
 "rescript-bastet@github:dsiu/rescript-bastet#rescript-v12":
   version: 0.0.1
-  resolution: "rescript-bastet@https://github.com/dsiu/rescript-bastet.git#commit=a44bab54877e886ac4e745569d7644d9b29f0dbc"
+  resolution: "rescript-bastet@https://github.com/dsiu/rescript-bastet.git#commit=1fc37561a74dc30a137af528254b23767139a641"
   peerDependencies:
-    rescript: ^12.2.0
-  checksum: 10c0/9bf9845e711dd823d900237c56043664d56cac0bdc77367424525610af13101fc2be8866462d1e42321b8e0e930a06a31d53f0b287b5cd2ebe4b119ddd973dd0
+    rescript: ^12.3.1
+  checksum: 10c0/4be1817884f1c665349625fea41389ac1c7c9877207be679ec4fdd072d5448375e3d87c11b13710148318a4d3692749d5663969bfdd877c0a0580322d72ae67e
   languageName: node
   linkType: hard
 
@@ -5415,14 +5415,14 @@ __metadata:
 
 "resolve@patch:resolve@npm%3A^1.20.0#optional!builtin<compat/resolve>, resolve@patch:resolve@npm%3A^1.22.11#optional!builtin<compat/resolve>":
   version: 1.22.11
-  resolution: "resolve@patch:resolve@npm%3A1.22.11#optional!builtin<compat/resolve>::version=1.22.11&hash=c3c19d"
+  resolution: "resolve@patch:resolve@npm%3A1.22.11#optional!builtin<compat/resolve>::version=1.22.11&hash=9bd1a5"
   dependencies:
     is-core-module: "npm:^2.16.1"
     path-parse: "npm:^1.0.7"
     supports-preserve-symlinks-flag: "npm:^1.0.0"
   bin:
     resolve: bin/resolve
-  checksum: 10c0/ee5b182f2e37cb1165465e58c6abc797fec0a80b5ba3231607beb4677db0c9291ac010c47cf092b6daa2b7f518d69a0e21888e7e2b633f68d501a874212a8c63
+  checksum: 10c0/55f7a298977b1aacf6dbec6dcfc81100ba98675bced193b57d3ac58ced65acc40c3a38927853cea86b7f75edb3c20e1f099a09d48b0d8ceccc25d466993eec47
   languageName: node
   linkType: hard
 
