@@ -47,3 +47,26 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names and types (including `listAppend`) are unchanged.
 - **Formal verification:** `node verification/bounded-enum-from-then-to/verify.mjs` (10/10 checks, Z3 + Node; skill `.claude/skills/verify-bounded-enum-from-then-to/SKILL.md`).
 - **Regression tests:** `__tests__/extensions/Relude_Extensions_Enum_test.res` (`fromThenToAsList` zero-step/interior/direction cases + `fromThenToAsList extreme 32-bit bounds`).
+
+---
+
+### 3. `Relude_Throttle` and `Relude_Debounce`: Timer state-machine coherence, cancel, exception, and re-entrancy safety
+
+- **PR / Commits:** [PR #3](https://github.com/dsiu/rescript-relude/pull/3) (`dd801b0`)
+- **Affected functions:**
+  - `Relude_Throttle.throttle` ([src/Relude_Throttle.res](src/Relude_Throttle.res))
+  - `Relude_Debounce.debounce` ([src/Relude_Debounce.res](src/Relude_Debounce.res))
+- **Upstream & initial port behavior (verified at runtime against compiled `Relude_Throttle.res.mjs` and `Relude_Debounce.res.mjs`):**
+  - `Relude_Throttle.throttle` maintained a separate `isThrottled` ref alongside `timerId` and invoked `f()` before arming `setTimeout`:
+    - `cancel()` cleared `timerId` without resetting `isThrottled := false`, permanently bricking the handle (`isThrottled() == true` with `0` active timers).
+    - If `f()` threw an exception, `isThrottled` remained `true` with no timer armed, permanently bricking the handle.
+    - If `f()` re-entrantly called `cancel()`, `attempt()` still armed `setTimeout` afterward, leaving a live timer armed and the handle throttled.
+  - `Relude_Debounce.debounce` cleared `timerId := None` *after* invoking `f()` inside the `setTimeout` callback:
+    - If `f()` re-entrantly called `debounced.f()`, the outer callback overwrote the newly scheduled `timerId` with `None`, leaking an uncancellable live timer (`isScheduled() == false` with `1` active timer).
+    - If `f()` threw an exception inside the timer callback, `timerId := None` never ran, leaving `isScheduled() == true` with `0` active timers.
+- **New behavior in this port:**
+  - `Relude_Throttle.throttle` removes the redundant `isThrottled` ref, derives `isThrottled()` from `timerId.contents->Relude_Option.isSome`, and arms `setTimeout` before invoking `f()` inside `attempt` (matching on `switch timerId.contents`).
+  - `Relude_Debounce.debounce` clears `timerId := None` before invoking `f()` inside the `setTimeout` callback in `schedule`.
+- **Public signature impact:** None. Exported `throttled` / `debounced` record types and `throttle` / `debounce` signatures are unchanged.
+- **Formal verification:** `node verification/throttle-debounce-state/verify.mjs` (10/10 checks, Z3 + Node; skill `.claude/skills/verify-throttle-debounce-state/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Throttle_test.res` (3 tests: `cancel`, thrown callback, re-entrant `cancel`) and `__tests__/Relude_Debounce_test.res` (2 tests: re-entrant call in callback, thrown callback).

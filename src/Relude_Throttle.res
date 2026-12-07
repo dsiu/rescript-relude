@@ -20,7 +20,6 @@ If [leading] is given as true, the function will be allowed to run on the first
 call before the throttling behavior kicks in.
 ")
 let throttle = (~delayMS: int, ~leading: bool=false, f: unit => unit): throttled => {
-  let isThrottled = ref(false)
   let timerId = ref(None)
 
   let cancel = () => {
@@ -29,28 +28,23 @@ let throttle = (~delayMS: int, ~leading: bool=false, f: unit => unit): throttled
   }
 
   let attempt = () =>
-    if isThrottled.contents {
-      ()
-    } else {
-      cancel()
-      isThrottled := true
+    switch timerId.contents {
+    | Some(_) => ()
+    | None =>
+      timerId := Some(setTimeout(() => timerId := None, delayMS))
       f()
-      timerId := Some(setTimeout(() => {
-            isThrottled := false
-            timerId := None
-          }, delayMS))
     }
 
-  let isThrottled = () => isThrottled.contents
+  let isThrottled = () => timerId.contents->Relude_Option.isSome
 
   let doLeading = ref(leading)
 
   let throttled = () =>
-    if doLeading.contents {
+    switch doLeading.contents {
+    | true =>
       doLeading := false
       f()
-    } else {
-      attempt()
+    | false => attempt()
     }
 
   {f: throttled, cancel, isThrottled}
