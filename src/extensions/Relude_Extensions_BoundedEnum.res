@@ -17,31 +17,29 @@ module BoundedEnumExtensions = (E: Relude_Interface.BOUNDED_ENUM) => {
     let startInt = E.fromEnum(start)
     let nextInt = E.fromEnum(next)
     let finishInt = E.fromEnum(finish)
-    if startInt == finishInt {
-      list{start}
-    } else {
-      let isForward = startInt < finishInt
-      let validDirection = isForward ? nextInt > startInt : nextInt < startInt
-      if !validDirection {
-        list{}
-      } else {
-        let stepFloat = Float.fromInt(nextInt) -. Float.fromInt(startInt)
-        let finishFloat = Float.fromInt(finishInt)
-        let rec go = (acc: list<E.t>, current: E.t, currentFloat: float): list<E.t> => {
-          let nextAcc = list{current, ...acc}
-          let nextFloat = currentFloat +. stepFloat
-          let withinBounds = isForward ? nextFloat <= finishFloat : nextFloat >= finishFloat
-          if withinBounds {
-            switch E.toEnum(Int.fromFloat(nextFloat)) {
-            | Some(nextVal) => go(nextAcc, nextVal, nextFloat)
-            | None => List.reverse(nextAcc)
-            }
-          } else {
-            List.reverse(nextAcc)
+    let stepFloat = Float.fromInt(nextInt) -. Float.fromInt(startInt)
+    let finishFloat = Float.fromInt(finishInt)
+    let run = isWithinBounds => {
+      let rec go = (acc: list<E.t>, current: E.t, currentFloat: float): list<E.t> => {
+        let nextAcc = list{current, ...acc}
+        let nextFloat = currentFloat +. stepFloat
+        switch isWithinBounds(nextFloat) {
+        | true =>
+          switch E.toEnum(Int.fromFloat(nextFloat)) {
+          | Some(nextVal) => go(nextAcc, nextVal, nextFloat)
+          | None => List.reverse(nextAcc)
           }
+        | false => List.reverse(nextAcc)
         }
-        go(list{}, start, Float.fromInt(startInt))
       }
+      go(list{}, start, Float.fromInt(startInt))
+    }
+    switch (E.compare(start, finish), E.compare(next, start)) {
+    | (#equal_to, _) => list{start}
+    | (#less_than, #greater_than) => run(nextFloat => nextFloat <= finishFloat)
+    | (#greater_than, #less_than) => run(nextFloat => nextFloat >= finishFloat)
+    | (#less_than, #less_than | #equal_to)
+    | (#greater_than, #greater_than | #equal_to) => list{}
     }
   }
 

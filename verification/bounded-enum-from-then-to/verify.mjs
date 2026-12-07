@@ -122,11 +122,14 @@ console.log("=== 1. Code-to-Model Sync Check ===");
   if (!resFn) {
     syncIssues.push("fromThenToAsList not found in src/extensions/Relude_Extensions_BoundedEnum.res");
   } else {
-    if (!resFn.includes("if startInt == finishInt")) {
-      syncIssues.push("fromThenToAsList (.res) missing `if startInt == finishInt` guard");
+    if (!resFn.includes("switch (E.compare(start, finish), E.compare(next, start))")) {
+      syncIssues.push("fromThenToAsList (.res) missing exhaustive `switch (E.compare(start, finish), E.compare(next, start))`");
     }
-    if (!resFn.includes("let validDirection = isForward ? nextInt > startInt : nextInt < startInt")) {
-      syncIssues.push("fromThenToAsList (.res) missing `validDirection` guard");
+    if (!resFn.includes("| (#less_than, #greater_than) => run(nextFloat => nextFloat <= finishFloat)")) {
+      syncIssues.push("fromThenToAsList (.res) missing forward `(#less_than, #greater_than)` bounds guard");
+    }
+    if (!resFn.includes("| (#greater_than, #less_than) => run(nextFloat => nextFloat >= finishFloat)")) {
+      syncIssues.push("fromThenToAsList (.res) missing backward `(#greater_than, #less_than)` bounds guard");
     }
     if (!resFn.includes("let stepFloat = Float.fromInt(nextInt) -. Float.fromInt(startInt)")) {
       syncIssues.push("fromThenToAsList (.res) missing `stepFloat` float step computation");
@@ -134,8 +137,8 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     if (!resFn.includes("let nextFloat = currentFloat +. stepFloat")) {
       syncIssues.push("fromThenToAsList (.res) missing `nextFloat` float advance");
     }
-    if (!resFn.includes("let withinBounds = isForward ? nextFloat <= finishFloat : nextFloat >= finishFloat")) {
-      syncIssues.push("fromThenToAsList (.res) missing `withinBounds` guard");
+    if (!resFn.includes("switch isWithinBounds(nextFloat)")) {
+      syncIssues.push("fromThenToAsList (.res) missing `switch isWithinBounds(nextFloat)` guard");
     }
     if (!resFn.includes("switch E.toEnum(Int.fromFloat(nextFloat))")) {
       syncIssues.push("fromThenToAsList (.res) missing `switch E.toEnum(Int.fromFloat(nextFloat))`");
@@ -150,11 +153,8 @@ console.log("=== 1. Code-to-Model Sync Check ===");
   if (!mjsFn) {
     syncIssues.push("fromThenToAsList not found in src/extensions/Relude_Extensions_BoundedEnum.res.mjs");
   } else {
-    if (!mjsFn.includes("if (startInt === finishInt)")) {
-      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `if (startInt === finishInt)`");
-    }
-    if (!mjsFn.includes("let validDirection = isForward ? nextInt > startInt : nextInt < startInt;")) {
-      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `validDirection` guard");
+    if (!mjsFn.includes("E.compare(start, finish)") || !mjsFn.includes("E.compare(next, start)")) {
+      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `E.compare` direction dispatch");
     }
     if (!mjsFn.includes("let stepFloat = nextInt - startInt;")) {
       syncIssues.push("compiled fromThenToAsList (.res.mjs) missing float `let stepFloat = nextInt - startInt;`");
@@ -162,8 +162,8 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     if (!mjsFn.includes("let nextFloat = currentFloat + stepFloat;")) {
       syncIssues.push("compiled fromThenToAsList (.res.mjs) missing float `let nextFloat = currentFloat + stepFloat;`");
     }
-    if (!mjsFn.includes("let withinBounds = isForward ? nextFloat <= finishInt : nextFloat >= finishInt;")) {
-      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `withinBounds` guard");
+    if (!mjsFn.includes("if (!isWithinBounds(nextFloat))")) {
+      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `isWithinBounds(nextFloat)` guard");
     }
     if (!mjsFn.includes("E.toEnum(nextFloat | 0)")) {
       syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `E.toEnum(nextFloat | 0)`");
