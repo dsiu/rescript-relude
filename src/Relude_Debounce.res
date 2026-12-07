@@ -51,8 +51,8 @@ let debounce = (~delayMS: int, ~leading: bool=false, f: unit => unit): debounced
   let schedule = () => {
     cancel()
     timerId := Some(setTimeout(() => {
-          f()
           timerId := None
+          f()
         }, delayMS))
   }
 
@@ -66,11 +66,11 @@ let debounce = (~delayMS: int, ~leading: bool=false, f: unit => unit): debounced
   let doLeading = ref(leading)
 
   let debounced = () =>
-    if doLeading.contents {
+    switch doLeading.contents {
+    | true =>
       doLeading := false
       f()
-    } else {
-      schedule()
+    | false => schedule()
     }
 
   {f: debounced, flush, cancel, isScheduled}

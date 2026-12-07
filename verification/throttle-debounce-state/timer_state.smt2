@@ -1,8 +1,8 @@
 ; Formal SMT-LIB2 model of Relude_Throttle and Relude_Debounce timer state machines
 ; Source:
-;   - src/Relude_Throttle.res:22-57 (sync commit ffeb25d)
-;     Compiled JS: src/Relude_Throttle.res.mjs:6-52
-;   - src/Relude_Debounce.res:43-77 (sync commit ffeb25d)
+;   - src/Relude_Throttle.res:22-51 (pending fix commit)
+;     Compiled JS: src/Relude_Throttle.res.mjs:6-46
+;   - src/Relude_Debounce.res:43-77 (pending fix commit)
 ;     Compiled JS: src/Relude_Debounce.res.mjs:6-47
 ;
 ; Run with: z3 -smt2 verification/throttle-debounce-state/timer_state.smt2
@@ -16,11 +16,11 @@
 (set-logic QF_LIA)
 
 ; ============================================================================
-; 1. Throttle State Machine (src/Relude_Throttle.res:23-42)
+; 1. Throttle State Machine (src/Relude_Throttle.res:22-51)
 ; ============================================================================
 ; State: (th: Bool, ht: Bool, at: Int)
-;   th = isThrottled.contents
 ;   ht = Option.isSome(timerId.contents)
+;   th = isThrottled() (derived directly from ht: Option.isSome(timerId.contents))
 ;   at = number of live timers currently scheduled in the JS runtime
 ;
 ; Actions (encoded as Int):
@@ -30,17 +30,16 @@
 ;   3 = cancel              : cancel()
 ;   4 = timer_fire          : setTimeout callback fires (if at > 0)
 ;
-; Exact current implementation (src/Relude_Throttle.res:26-42):
+; Exact fixed implementation (src/Relude_Throttle.res:23-39):
 ;   cancel():
 ;     clears timerId if Some (at := ht ? at - 1 : at), sets timerId := None.
-;     BUG: does NOT reset isThrottled := false.
+;     Since isThrottled() is derived from timerId, both th and ht become false.
 ;   attempt():
-;     if isThrottled { () }
-;     else {
-;       cancel()
-;       isThrottled := true
+;     switch timerId.contents {
+;     | Some(_) => ()
+;     | None =>
+;       timerId := Some(setTimeout(() => timerId := None, delayMS))
 ;       f()
-;       timerId := Some(setTimeout(() => { isThrottled := false; timerId := None }, delayMS))
 ;     }
 
 (define-fun th_inv ((th Bool) (ht Bool) (at Int)) Bool
@@ -57,30 +56,31 @@
   (let ((at_cancel (ite ht (- at 1) at)))
     (and
       ; Action 0: call_normal
+      ; If timerId is Some (ht), no-op. Otherwise arm setTimeout (+1), then run f().
       (=> (= act 0)
-        (ite th
+        (ite ht
           (and (= th2 th) (= ht2 ht) (= at2 at))
-          (and (= th2 true) (= ht2 true) (= at2 (+ at_cancel 1)))))
+          (and (= th2 true) (= ht2 true) (= at2 (+ at 1)))))
 
-      ; Action 1: call_throw (f() throws before setTimeout is armed)
+      ; Action 1: call_throw (setTimeout is armed BEFORE f() runs, then f() throws)
+      ; Timer remains armed and timerId is Some -> th2=true, ht2=true, at2=at+1.
       (=> (= act 1)
-        (ite th
+        (ite ht
           (and (= th2 th) (= ht2 ht) (= at2 at))
-          (and (= th2 true) (= ht2 false) (= at2 at_cancel))))
+          (and (= th2 true) (= ht2 true) (= at2 (+ at 1)))))
 
-      ; Action 2: call_reenter_cancel (f() calls cancel() before setTimeout is armed)
-      ; Note: cancel() clears timerId (already None after attempt's initial cancel()),
-      ; does not clear isThrottled in current code, and then attempt() STILL arms setTimeout.
+      ; Action 2: call_reenter_cancel (setTimeout is armed BEFORE f(), then f() calls cancel())
+      ; cancel() clears the newly armed timer (at + 1 - 1 = at) and sets timerId := None.
       (=> (= act 2)
-        (ite th
+        (ite ht
           (and (= th2 th) (= ht2 ht) (= at2 at))
-          (and (= th2 true) (= ht2 true) (= at2 (+ at_cancel 1)))))
+          (and (= th2 false) (= ht2 false) (= at2 at))))
 
-      ; Action 3: cancel (clears timerId, does NOT clear isThrottled)
+      ; Action 3: cancel (clears timerId; isThrottled() is derived from timerId)
       (=> (= act 3)
-        (and (= th2 th) (= ht2 false) (= at2 at_cancel)))
+        (and (= th2 false) (= ht2 false) (= at2 at_cancel)))
 
-      ; Action 4: timer_fire (if at > 0, callback sets isThrottled := false, timerId := None)
+      ; Action 4: timer_fire (if at > 0, callback sets timerId := None)
       (=> (= act 4)
         (ite (> at 0)
           (and (= th2 false) (= ht2 false) (= at2 (- at 1)))
@@ -157,19 +157,19 @@
 ;   4 = timer_fire_reenter_call : setTimeout callback fires, f() calls debounced.f()
 ;   5 = timer_fire_throw        : setTimeout callback fires, f() throws
 ;
-; Exact current implementation (src/Relude_Debounce.res:46-64):
+; Exact fixed implementation (src/Relude_Debounce.res:46-64):
 ;   cancel():
 ;     clears timerId if Some (at := hr ? at - 1 : at), sets timerId := None.
 ;   schedule():
 ;     cancel()
-;     timerId := Some(setTimeout(() => { f(); timerId := None }, delayMS))
+;     timerId := Some(setTimeout(() => { timerId := None; f() }, delayMS))
 ;   flush():
 ;     cancel(); f()
 ;
-; BUG in timer callback: f() runs BEFORE `timerId := None`.
+; Timer callback clears `timerId := None` BEFORE invoking f():
 ;   - If f() calls debounced.f(), schedule() arms a new timer (timerId := Some(newId)),
-;     and then the outer callback overwrites timerId := None -> leaked uncancellable timer!
-;   - If f() throws, `timerId := None` never runs -> stale timerId (isScheduled()=true, at=0)!
+;     which stays tracked and cancellable.
+;   - If f() throws, timerId is already None (isScheduled()=false, at=0).
 
 (define-fun db_inv ((hr Bool) (at Int)) Bool
   (and
@@ -203,19 +203,18 @@
           (and (= hr2 hr) (= at2 at))))
 
       ; Action 4: timer_fire_reenter_call
-      ; Firing timer is consumed (at - 1), f() calls schedule() which calls clearTimeout
-      ; on the already-fired id (no-op on active timers) and arms a new timer (+1 => at),
-      ; then outer callback executes `timerId := None` -> hr2 = false, at2 = at!
+      ; Firing timer is consumed (at - 1), `timerId := None` runs first, then f() calls
+      ; schedule() which arms a new timer (hr2 = true, at2 = at - 1 + 1 = at).
       (=> (= act 4)
         (ite (> at 0)
-          (and (= hr2 false) (= at2 at))
+          (and (= hr2 true) (= at2 at))
           (and (= hr2 hr) (= at2 at))))
 
       ; Action 5: timer_fire_throw
-      ; Firing timer is consumed (at - 1), f() throws before `timerId := None` -> hr2 = hr!
+      ; Firing timer is consumed (at - 1), `timerId := None` runs BEFORE f() throws -> hr2 = false!
       (=> (= act 5)
         (ite (> at 0)
-          (and (= hr2 hr) (= at2 (- at 1)))
+          (and (= hr2 false) (= at2 (- at 1)))
           (and (= hr2 hr) (= at2 at)))))))
 
 ; ----------------------------------------------------------------------------

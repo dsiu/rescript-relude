@@ -2,13 +2,13 @@
 /**
  * Formal verification suite for Relude_Throttle and Relude_Debounce timer state machines.
  *
- * Sync commit: ffeb25d (docs: record post-port divergences from original Relude and require ongoing tracking)
+ * Sync commit: pending fix commit
  * Covers:
- *   - src/Relude_Throttle.res:22-57 (compiled to src/Relude_Throttle.res.mjs:6-52)
+ *   - src/Relude_Throttle.res:22-51 (compiled to src/Relude_Throttle.res.mjs:6-46)
  *   - src/Relude_Debounce.res:43-77 (compiled to src/Relude_Debounce.res.mjs:6-47)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).
- * Exit code: 0 if all checks pass, 1 if any check fails (including known baseline findings).
+ * Exit code: 0 if all checks pass, 1 if any check fails.
  */
 
 import { execFileSync } from "node:child_process";
@@ -98,15 +98,19 @@ console.log("=== 1. Code-to-Model Sync Check ===");
   }
 
   // Throttle .res checks
+  if (throttleRes.includes("let isThrottled = ref(false)")) {
+    syncIssues.push("Throttle (.res) still declares a separate `let isThrottled = ref(false)`");
+  }
+  if (!throttleRes.includes("let isThrottled = () => timerId.contents->Relude_Option.isSome")) {
+    syncIssues.push("Throttle.isThrottled (.res) must derive from `timerId.contents->Relude_Option.isSome`");
+  }
+
   const thCancelRes = throttleRes.match(/let cancel = \(\) => \{[\s\S]*?\n  \}/);
   if (!thCancelRes) {
     syncIssues.push("Throttle.cancel not found in src/Relude_Throttle.res");
   } else {
     if (!thCancelRes[0].includes("clearTimeout(timerId)") || !thCancelRes[0].includes("timerId := None")) {
       syncIssues.push("Throttle.cancel (.res) missing clearTimeout / timerId := None");
-    }
-    if (thCancelRes[0].includes("isThrottled := false")) {
-      syncIssues.push("Throttle.cancel (.res) now resets isThrottled := false (update timer_state.smt2!)");
     }
   }
 
@@ -115,22 +119,36 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("Throttle.attempt not found in src/Relude_Throttle.res");
   } else {
     const body = thAttemptRes[0];
-    const idxSetThrottled = body.indexOf("isThrottled := true");
-    const idxCallF = body.indexOf("f()");
+    if (!body.includes("switch timerId.contents")) {
+      syncIssues.push("Throttle.attempt (.res) missing `switch timerId.contents`");
+    }
     const idxSetTimeout = body.indexOf("timerId := Some(setTimeout(");
-    if (idxSetThrottled === -1 || idxCallF === -1 || idxSetTimeout === -1) {
-      syncIssues.push("Throttle.attempt (.res) missing expected isThrottled/f()/setTimeout sequence");
-    } else if (!(idxSetThrottled < idxCallF && idxCallF < idxSetTimeout)) {
-      syncIssues.push("Throttle.attempt (.res) reordered isThrottled/f()/setTimeout (update timer_state.smt2!)");
+    const idxCallF = body.indexOf("f()");
+    if (idxSetTimeout === -1 || idxCallF === -1) {
+      syncIssues.push("Throttle.attempt (.res) missing expected setTimeout / f() sequence");
+    } else if (!(idxSetTimeout < idxCallF)) {
+      syncIssues.push("Throttle.attempt (.res) must arm setTimeout before calling f() (update timer_state.smt2!)");
     }
   }
 
+  const thThrottledRes = throttleRes.match(/let throttled = \(\) =>[\s\S]*?\n  \{f: throttled/);
+  if (!thThrottledRes || !thThrottledRes[0].includes("switch doLeading.contents")) {
+    syncIssues.push("Throttle.throttled (.res) missing `switch doLeading.contents`");
+  }
+
   // Throttle .res.mjs checks
+  if (throttleMjs.includes("let isThrottled = {")) {
+    syncIssues.push("Throttle (.res.mjs) still allocates a separate `isThrottled` ref");
+  }
+  if (!throttleMjs.includes("let isThrottled = () => Relude_Option.isSome(timerId.contents);")) {
+    syncIssues.push("Throttle.isThrottled (.res.mjs) does not derive from Relude_Option.isSome(timerId.contents)");
+  }
+
   const thCancelMjs = throttleMjs.match(/let cancel = \(\) => \{[\s\S]*?\n  \};/);
   if (!thCancelMjs) {
     syncIssues.push("Throttle.cancel not found in src/Relude_Throttle.res.mjs");
-  } else if (thCancelMjs[0].includes("isThrottled.contents = false")) {
-    syncIssues.push("Throttle.cancel (.res.mjs) now resets isThrottled.contents = false (update timer_state.smt2!)");
+  } else if (!thCancelMjs[0].includes("clearTimeout(timerId)") || !thCancelMjs[0].includes("timerId.contents = undefined;")) {
+    syncIssues.push("Throttle.cancel (.res.mjs) missing clearTimeout / timerId.contents = undefined");
   }
 
   const thAttemptMjs = throttleMjs.match(/let attempt = \(\) => \{[\s\S]*?\n  \};/);
@@ -138,11 +156,10 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("Throttle.attempt not found in src/Relude_Throttle.res.mjs");
   } else {
     const body = thAttemptMjs[0];
-    const idxSetThrottled = body.indexOf("isThrottled.contents = true;");
-    const idxCallF = body.indexOf("f();");
     const idxSetTimeout = body.indexOf("setTimeout(");
-    if (idxSetThrottled === -1 || idxCallF === -1 || idxSetTimeout === -1 || !(idxSetThrottled < idxCallF && idxCallF < idxSetTimeout)) {
-      syncIssues.push("Throttle.attempt (.res.mjs) does not match modeled isThrottled -> f() -> setTimeout order");
+    const idxCallF = body.indexOf("f();");
+    if (idxSetTimeout === -1 || idxCallF === -1 || !(idxSetTimeout < idxCallF)) {
+      syncIssues.push("Throttle.attempt (.res.mjs) does not match modeled setTimeout -> f() order");
     }
   }
 
@@ -152,13 +169,18 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("Debounce.schedule not found in src/Relude_Debounce.res");
   } else {
     const body = dbScheduleRes[0];
-    const idxCallF = body.indexOf("f()");
     const idxClearRef = body.indexOf("timerId := None");
-    if (idxCallF === -1 || idxClearRef === -1) {
-      syncIssues.push("Debounce.schedule (.res) missing expected f() / timerId := None in setTimeout callback");
-    } else if (!(idxCallF < idxClearRef)) {
-      syncIssues.push("Debounce.schedule (.res) reordered timerId := None before f() (update timer_state.smt2!)");
+    const idxCallF = body.indexOf("f()");
+    if (idxClearRef === -1 || idxCallF === -1) {
+      syncIssues.push("Debounce.schedule (.res) missing expected timerId := None / f() in setTimeout callback");
+    } else if (!(idxClearRef < idxCallF)) {
+      syncIssues.push("Debounce.schedule (.res) must clear timerId := None before calling f() (update timer_state.smt2!)");
     }
+  }
+
+  const dbDebouncedRes = debounceRes.match(/let debounced = \(\) =>[\s\S]*?\n  \{f: debounced/);
+  if (!dbDebouncedRes || !dbDebouncedRes[0].includes("switch doLeading.contents")) {
+    syncIssues.push("Debounce.debounced (.res) missing `switch doLeading.contents`");
   }
 
   // Debounce .res.mjs checks
@@ -167,10 +189,10 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("Debounce.schedule not found in src/Relude_Debounce.res.mjs");
   } else {
     const body = dbScheduleMjs[0];
-    const idxCallF = body.indexOf("f();");
     const idxClearRef = body.indexOf("timerId.contents = undefined;");
-    if (idxCallF === -1 || idxClearRef === -1 || !(idxCallF < idxClearRef)) {
-      syncIssues.push("Debounce.schedule (.res.mjs) does not match modeled f() -> timerId = undefined order");
+    const idxCallF = body.indexOf("f();");
+    if (idxClearRef === -1 || idxCallF === -1 || !(idxClearRef < idxCallF)) {
+      syncIssues.push("Debounce.schedule (.res.mjs) does not match modeled timerId = undefined -> f() order");
     }
   }
 
