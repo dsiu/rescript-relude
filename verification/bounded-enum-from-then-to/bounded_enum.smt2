@@ -1,5 +1,5 @@
 ; Formal SMT-LIB2 model of Relude_Extensions_BoundedEnum.fromThenToAsList
-; Source: src/extensions/Relude_Extensions_BoundedEnum.res:12-46 (sync commit 1c5e999)
+; Source: src/extensions/Relude_Extensions_BoundedEnum.res:12-44 (sync commit bca0667)
 ; Compiled JS: src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-67
 ;
 ; Run with: z3 -smt2 verification/bounded-enum-from-then-to/bounded_enum.smt2

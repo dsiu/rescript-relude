@@ -12,7 +12,7 @@ description: "Formally verify Relude_Extensions_BoundedEnum.fromThenToAsList (sr
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `1c5e999` (`fix(bounded-enum): fix fromThenToAsList termination, bounds, and 32-bit overflow`)
+- **Sync commit:** `bca0667` (`refactor(bounded-enum): use exhaustive switch on E.compare in fromThenToAsList`)
 - **Covered source file and function:**
   - `src/extensions/Relude_Extensions_BoundedEnum.res` (compiled to `src/extensions/Relude_Extensions_BoundedEnum.res.mjs`):
     - `BoundedEnumExtensions.fromThenToAsList` (`src/extensions/Relude_Extensions_BoundedEnum.res:12-46`, compiled to `src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-67`)
@@ -25,7 +25,7 @@ description: "Formally verify Relude_Extensions_BoundedEnum.fromThenToAsList (sr
 Run:
 
 ```bash
-git diff 1c5e999 -- src/extensions/Relude_Extensions_BoundedEnum.res
+git diff bca0667 -- src/extensions/Relude_Extensions_BoundedEnum.res
 ```
 
 If the diff touches `fromThenToAsList` (or `listAppend` used by it), run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -44,7 +44,7 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node` (tested with Node 26). Runt
 
 The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any check fails.
 
-### Baseline at sync commit `1c5e999` (10 PASS, 0 FAIL)
+### Baseline at sync commit `bca0667` (10 PASS, 0 FAIL)
 
 **All 10 checks must report `[PASS]`:**
 1. `code_to_model_sync` — confirms `src/extensions/Relude_Extensions_BoundedEnum.res` and `src/extensions/Relude_Extensions_BoundedEnum.res.mjs` match the modeled `startInt == finishInt`, `validDirection`, `stepFloat`, `nextFloat`, `withinBounds`, `E.toEnum(Int.fromFloat(nextFloat))`, and `List.reverse(nextAcc)` loop structure.

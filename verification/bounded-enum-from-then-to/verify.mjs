@@ -2,7 +2,7 @@
 /**
  * Formal verification suite for Relude_Extensions_BoundedEnum.fromThenToAsList.
  *
- * Sync commit: 1c5e999 (fix(bounded-enum): fix fromThenToAsList termination, bounds, and 32-bit overflow)
+ * Sync commit: bca0667 (refactor(bounded-enum): use exhaustive switch on E.compare in fromThenToAsList)
  * Covers: src/extensions/Relude_Extensions_BoundedEnum.res:12-46
  *         (compiled to src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-67)
  *
