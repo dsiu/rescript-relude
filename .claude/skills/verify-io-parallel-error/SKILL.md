@@ -12,17 +12,17 @@ description: "Formally verify Relude_IO (src/Relude_IO.res) parallel join state 
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `dc2e961` (`docs(audit): update and expand port audit reports`)
+- **Sync commit:** `b08accb` (`fix(io): guard parallel joins against duplicate callbacks and fix Apply error precedence`)
 - **Covered source file and functions:**
   - `src/Relude_IO.res` (compiled to `src/Relude_IO.res.mjs`):
     - `unsafeRunAsync` (`src/Relude_IO.res:359-393`)
-    - `unsafeRunAsyncPar2` (`src/Relude_IO.res:402-422`)
-    - `unsafeRunAsyncPar3` (`src/Relude_IO.res:432-461`)
-    - `compose` / `composeSuspendIO` / `composeAsync` (`src/Relude_IO.res:468-742`, exercised indirectly via `>>>` in `*Apply` combinators)
-    - `catchError`, `catchErrorMap`, `catchErrorApply`, `catchErrorFlatMap` (`src/Relude_IO.res:796-898`)
-    - `flip`, `flipMap`, `flipApply`, `flipFlatMap` (`src/Relude_IO.res:1041-1118`)
-    - `summonError`, `summonErrorMap`, `summonErrorApply`, `summonErrorFlatMap` (`src/Relude_IO.res:1125-1205`)
-    - `unsummonError`, `unsummonErrorMap`, `unsummonErrorApply`, `unsummonErrorFlatMap` (`src/Relude_IO.res:1211-1291`)
+    - `unsafeRunAsyncPar2` (`src/Relude_IO.res:402-431`)
+    - `unsafeRunAsyncPar3` (`src/Relude_IO.res:441-483`)
+    - `compose` / `composeSuspendIO` / `composeAsync` (`src/Relude_IO.res:490-764`, exercised indirectly via `>>>` in `*Map` combinators)
+    - `catchError`, `catchErrorMap`, `catchErrorApply`, `catchErrorFlatMap` (`src/Relude_IO.res:818-910`)
+    - `flip`, `flipMap`, `flipApply`, `flipFlatMap` (`src/Relude_IO.res:1053-1112`)
+    - `summonError`, `summonErrorMap`, `summonErrorApply`, `summonErrorFlatMap` (`src/Relude_IO.res:1119-1185`)
+    - `unsummonError`, `unsummonErrorMap`, `unsummonErrorApply`, `unsummonErrorFlatMap` (`src/Relude_IO.res:1191-1271`)
 - **Verification artifacts:**
   - `verification/io-parallel-error/io_parallel.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_LIA`) model of `unsafeRunAsyncPar2` and `unsafeRunAsyncPar3`
   - `verification/io-parallel-error/verify.mjs` — Standalone Node ESM runner (zero npm dependencies; runs sync check, Z3 model checks, real-code exhaustive parallel join checks, and real-code bounded AST semantic equivalence checks)
@@ -32,7 +32,7 @@ description: "Formally verify Relude_IO (src/Relude_IO.res) parallel join state 
 Run:
 
 ```bash
-git diff dc2e961 -- src/Relude_IO.res
+git diff b08accb -- src/Relude_IO.res
 ```
 
 If the diff touches any of the covered functions above (or `Relude_Result.apply` in `src/Relude_Result.res`), run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -51,25 +51,25 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node` (tested with Node 26). Runt
 
 The suite runs 16 checks and exits `0` only when all 16 pass, or `1` when any check fails.
 
-### Baseline at sync commit `dc2e961` (9 PASS, 7 known FAIL)
+### Baseline at sync commit `b08accb` (16 PASS, 0 FAIL)
 
-**Passing checks (must stay `[PASS]` — any failure here is a regression):**
-1. `code_to_model_sync` — confirms `src/Relude_IO.res` and `src/Relude_IO.res.mjs` still match the modeled `refA`/`refB`/`refC` and `switch ioR0` structures.
+**All 16 checks must stay `[PASS]` — any failure is a regression:**
+1. `code_to_model_sync` — confirms `src/Relude_IO.res` and `src/Relude_IO.res.mjs` match the modeled `refA`/`refB`/`refC`/`isDone` guards and `unsafeRunAsyncPar2` delegation in `catchErrorApply`, `flipApply`, and `summonErrorApply`.
 2. `z3:par2_single_shot_exactly_once` (`unsat`) — proves `unsafeRunAsyncPar2` calls `onDone` exactly once with `(a, b)` for all single-shot orders and values.
-3. `z3:par3_single_shot_exactly_once` (`unsat`) — proves `unsafeRunAsyncPar3` calls `onDone` exactly once with `(a, b, c)` for all 6 single-shot permutations and values.
-4. `real_par2_exhaustive_32` — all 32 combinations of completion order × sync/async × `Ok`/`Error` on real `Relude_IO.res.mjs`.
-5. `real_par3_exhaustive_384` — all 384 combinations of completion order × sync/async × `Ok`/`Error` on real `Relude_IO.res.mjs`.
-6. `ast_catchError_non_apply` — all 64 non-`Apply` ASTs up to depth 2 match the reference spec.
-7. `ast_flip_non_apply` — all 64 non-`Apply` ASTs up to depth 2 match the reference spec.
-8. `ast_summonError_non_apply` — all 64 non-`Apply` ASTs up to depth 2 match the reference spec.
-9. `ast_unsummonError_full_with_apply` — all 92 `Void`-error ASTs up to depth 2 (including `Apply`) match the reference spec.
-
-**Known baseline findings at `dc2e961` (real bugs in `src/Relude_IO.res`):**
-1. `z3:par2_multi_shot_at_most_once` (`sat`) & `real_par2_multi_shot_at_most_once` (`doneCount = 2`) — `unsafeRunAsyncPar2` has no `done` guard and does not clear `refA`/`refB`; if branch `B` fires twice after `A` completes (`A(Ok(1)) -> B(Ok(2)) -> B(Ok(3))`), `onDone` is invoked twice.
-2. `z3:par3_multi_shot_at_most_once` (`sat`) & `real_par3_multi_shot_at_most_once` (`doneCount = 2`) — `unsafeRunAsyncPar3` has the same missing `done` guard (`A(Ok(1)) -> B(Ok(2)) -> C(Ok(3)) -> C(Ok(4))` invokes `onDone` twice).
-3. `ast_catchError_full_with_apply` — on `Apply(Throw("eLeft"), Apply(Async(Error("ef2")), Pure(1)))`, `unsafeRunAsync` yields `Error("ef2")` (because `Relude_Result.apply` returns the right-hand error when both fail), so `catchError` must pass `"ef2"` to the handler (`Ok("caught:ef2")`); instead `catchErrorApply` rewrites via `>>>` (`composeAsync` on `Throw("eLeft")` immediately returns `Throw("eLeft")`), passing `"eLeft"` (`Ok("caught:eLeft")`).
-4. `ast_flip_full_with_apply` — on the same `Apply(Throw("eLeft"), Apply(Async(Error("ef2")), Pure(1)))`, `flip` returns `Ok("eLeft")` instead of `Ok("ef2")` due to the same `>>>` / `composeAsync` rewrite in `flipApply`.
-5. `ast_summonError_full_with_apply` — on `Apply(Throw("eLeft"), SuspendIO(() => Throw("e3")))`, `unsafeRunAsync` yields `Error("e3")`, so `summonError` must return `Ok(Error("e3"))`; instead `summonErrorApply` sequentializes `ioR0ToA` first via `flatMap`, short-circuiting on `Throw("eLeft")` and returning `Ok(Error("eLeft"))`.
+3. `z3:par2_multi_shot_at_most_once` (`unsat`) — proves `unsafeRunAsyncPar2` calls `onDone` at most once (`doneCount <= 1`) even when a branch callback fires multiple times.
+4. `z3:par3_single_shot_exactly_once` (`unsat`) — proves `unsafeRunAsyncPar3` calls `onDone` exactly once with `(a, b, c)` for all 6 single-shot permutations and values.
+5. `z3:par3_multi_shot_at_most_once` (`unsat`) — proves `unsafeRunAsyncPar3` calls `onDone` at most once (`doneCount <= 1`) even when a branch callback fires multiple times.
+6. `real_par2_exhaustive_32` — all 32 combinations of completion order × sync/async × `Ok`/`Error` on real `Relude_IO.res.mjs`.
+7. `real_par3_exhaustive_384` — all 384 combinations of completion order × sync/async × `Ok`/`Error` on real `Relude_IO.res.mjs`.
+8. `real_par2_multi_shot_at_most_once` — confirms multi-shot trace `A(Ok(1)) -> B(Ok(2)) -> B(Ok(3))` invokes `onDone` once on real `Relude_IO.res.mjs`.
+9. `real_par3_multi_shot_at_most_once` — confirms multi-shot trace `A(Ok(1)) -> B(Ok(2)) -> C(Ok(3)) -> C(Ok(4))` invokes `onDone` once on real `Relude_IO.res.mjs`.
+10. `ast_catchError_non_apply` — all 64 non-`Apply` ASTs up to depth 2 match the reference spec.
+11. `ast_catchError_full_with_apply` — all 176 ASTs up to depth 2 (including `Apply`) match the reference spec.
+12. `ast_flip_non_apply` — all 64 non-`Apply` ASTs up to depth 2 match the reference spec.
+13. `ast_flip_full_with_apply` — all 176 ASTs up to depth 2 (including `Apply`) match the reference spec.
+14. `ast_summonError_non_apply` — all 64 non-`Apply` ASTs up to depth 2 match the reference spec.
+15. `ast_summonError_full_with_apply` — all 176 ASTs up to depth 2 (including `Apply`) match the reference spec.
+16. `ast_unsummonError_full_with_apply` — all 92 `Void`-error ASTs up to depth 2 (including `Apply`) match the reference spec.
 
 ### Telling a Real Bug from a Modeling Error
 

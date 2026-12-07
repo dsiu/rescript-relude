@@ -2,7 +2,7 @@
 /**
  * Formal verification suite for Relude_IO parallel join & AST-rewriting error combinators.
  *
- * Sync commit: uncommitted fix over dc2e961 (update to fix commit SHA once committed)
+ * Sync commit: b08accb (fix(io): guard parallel joins against duplicate callbacks and fix Apply error precedence)
  * Covers: src/Relude_IO.res (compiled to src/Relude_IO.res.mjs)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled Relude_IO.res.mjs).
