@@ -2,7 +2,7 @@
 /**
  * Formal verification suite for Relude_IO parallel join & AST-rewriting error combinators.
  *
- * Sync commit: dc2e961 (docs(audit): update and expand port audit reports)
+ * Sync commit: uncommitted fix over dc2e961 (update to fix commit SHA once committed)
  * Covers: src/Relude_IO.res (compiled to src/Relude_IO.res.mjs)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled Relude_IO.res.mjs).
@@ -75,6 +75,12 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     return m ? m[0] : null;
   }
 
+  function extractMjsFn(name) {
+    const re = new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`);
+    const m = mjsSrc.match(re);
+    return m ? m[0] : null;
+  }
+
   const requiredExports = [
     "unsafeRunAsyncPar2",
     "unsafeRunAsyncPar3",
@@ -92,30 +98,66 @@ console.log("=== 1. Code-to-Model Sync Check ===");
   const summonApplyBody = extractResFn("summonErrorApply");
   const unsummonApplyBody = extractResFn("unsummonErrorApply");
 
+  const par2Mjs = extractMjsFn("unsafeRunAsyncPar2");
+  const par3Mjs = extractMjsFn("unsafeRunAsyncPar3");
+  const catchApplyMjs = extractMjsFn("catchErrorApply");
+  const flipApplyMjs = extractMjsFn("flipApply");
+  const summonApplyMjs = extractMjsFn("summonErrorApply");
+
   const syncIssues = [];
   if (missingExports.length > 0) {
     syncIssues.push(`missing JS exports in Relude_IO.res.mjs: ${missingExports.join(", ")}`);
   }
-  if (!par2Body || !par2Body.includes("let refA = ref(None)") || !par2Body.includes("let refB = ref(None)") || !par2Body.includes("switch refB.contents") || !par2Body.includes("switch refA.contents")) {
-    syncIssues.push("unsafeRunAsyncPar2 no longer matches modeled refA/refB check-then-act structure");
+  if (
+    !par2Body ||
+    !par2Body.includes("let refA = ref(None)") ||
+    !par2Body.includes("let refB = ref(None)") ||
+    !par2Body.includes("let isDone = ref(false)") ||
+    !par2Body.includes("if !isDone.contents") ||
+    !par2Body.includes("isDone := true") ||
+    !par2Body.includes("switch refB.contents") ||
+    !par2Body.includes("switch refA.contents")
+  ) {
+    syncIssues.push("unsafeRunAsyncPar2 (.res) no longer matches modeled refA/refB/isDone structure");
   }
-  if (!par3Body || !par3Body.includes("let refA = ref(None)") || !par3Body.includes("let refB = ref(None)") || !par3Body.includes("let refC = ref(None)") || !par3Body.includes("switch (refB.contents, refC.contents)")) {
-    syncIssues.push("unsafeRunAsyncPar3 no longer matches modeled refA/refB/refC check-then-act structure");
+  if (
+    !par3Body ||
+    !par3Body.includes("let refA = ref(None)") ||
+    !par3Body.includes("let refB = ref(None)") ||
+    !par3Body.includes("let refC = ref(None)") ||
+    !par3Body.includes("let isDone = ref(false)") ||
+    !par3Body.includes("if !isDone.contents") ||
+    !par3Body.includes("isDone := true") ||
+    !par3Body.includes("switch (refB.contents, refC.contents)")
+  ) {
+    syncIssues.push("unsafeRunAsyncPar3 (.res) no longer matches modeled refA/refB/refC/isDone structure");
   }
-  if (!catchApplyBody || !catchApplyBody.includes("switch ioR0")) {
-    syncIssues.push("catchErrorApply no longer matches expected `switch ioR0` structure");
+  if (!catchApplyBody || !catchApplyBody.includes("unsafeRunAsyncPar2")) {
+    syncIssues.push("catchErrorApply (.res) no longer delegates to unsafeRunAsyncPar2");
   }
-  if (!flipApplyBody || !flipApplyBody.includes("switch ioR0")) {
-    syncIssues.push("flipApply no longer matches expected `switch ioR0` structure");
+  if (!flipApplyBody || !flipApplyBody.includes("unsafeRunAsyncPar2")) {
+    syncIssues.push("flipApply (.res) no longer delegates to unsafeRunAsyncPar2");
   }
-  if (!summonApplyBody || !summonApplyBody.includes("switch ioR0")) {
-    syncIssues.push("summonErrorApply no longer matches expected `switch ioR0` structure");
+  if (!summonApplyBody || !summonApplyBody.includes("unsafeRunAsyncPar2")) {
+    syncIssues.push("summonErrorApply (.res) no longer delegates to unsafeRunAsyncPar2");
   }
   if (!unsummonApplyBody || !unsummonApplyBody.includes("flatMap") || !unsummonApplyBody.includes("unsummonError")) {
-    syncIssues.push("unsummonErrorApply no longer matches expected `flatMap` + `unsummonError` structure");
+    syncIssues.push("unsummonErrorApply (.res) no longer matches expected `flatMap` + `unsummonError` structure");
   }
-  if (!mjsSrc.includes("function unsafeRunAsyncPar2") || !mjsSrc.includes("function unsafeRunAsyncPar3")) {
-    syncIssues.push("compiled Relude_IO.res.mjs missing unsafeRunAsyncPar2/Par3 definitions");
+  if (!par2Mjs || !par2Mjs.includes("isDone.contents") || !par2Mjs.includes("isDone.contents = true")) {
+    syncIssues.push("compiled unsafeRunAsyncPar2 (.res.mjs) missing isDone guard");
+  }
+  if (!par3Mjs || !par3Mjs.includes("isDone.contents") || !par3Mjs.includes("isDone.contents = true")) {
+    syncIssues.push("compiled unsafeRunAsyncPar3 (.res.mjs) missing isDone guard");
+  }
+  if (!catchApplyMjs || !catchApplyMjs.includes("unsafeRunAsyncPar2")) {
+    syncIssues.push("compiled catchErrorApply (.res.mjs) missing unsafeRunAsyncPar2 delegation");
+  }
+  if (!flipApplyMjs || !flipApplyMjs.includes("unsafeRunAsyncPar2")) {
+    syncIssues.push("compiled flipApply (.res.mjs) missing unsafeRunAsyncPar2 delegation");
+  }
+  if (!summonApplyMjs || !summonApplyMjs.includes("unsafeRunAsyncPar2")) {
+    syncIssues.push("compiled summonErrorApply (.res.mjs) missing unsafeRunAsyncPar2 delegation");
   }
 
   record(
