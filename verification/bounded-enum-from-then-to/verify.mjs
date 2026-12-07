@@ -3,8 +3,8 @@
  * Formal verification suite for Relude_Extensions_BoundedEnum.fromThenToAsList.
  *
  * Sync commit: 2031186 (Merge pull request #1 from dsiu/feat/formal-verification-skill)
- * Covers: src/extensions/Relude_Extensions_BoundedEnum.res:12-37
- *         (compiled to src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-51)
+ * Covers: src/extensions/Relude_Extensions_BoundedEnum.res:12-46
+ *         (compiled to src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-67)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled Relude_Extensions_BoundedEnum.res.mjs).
  * Exit code: 0 if all checks pass, 1 if any check fails (including known baseline findings).
@@ -122,17 +122,26 @@ console.log("=== 1. Code-to-Model Sync Check ===");
   if (!resFn) {
     syncIssues.push("fromThenToAsList not found in src/extensions/Relude_Extensions_BoundedEnum.res");
   } else {
-    if (!resFn.includes("let stepInt = nextInt - startInt")) {
-      syncIssues.push("fromThenToAsList (.res) no longer computes `let stepInt = nextInt - startInt`");
+    if (!resFn.includes("if startInt == finishInt")) {
+      syncIssues.push("fromThenToAsList (.res) missing `if startInt == finishInt` guard");
     }
-    if (!resFn.includes("switch E.compare(current, finish)")) {
-      syncIssues.push("fromThenToAsList (.res) no longer switches on `E.compare(current, finish)`");
+    if (!resFn.includes("let validDirection = isForward ? nextInt > startInt : nextInt < startInt")) {
+      syncIssues.push("fromThenToAsList (.res) missing `validDirection` guard");
     }
-    if (!resFn.includes("currentInt + stepInt")) {
-      syncIssues.push("fromThenToAsList (.res) no longer steps via `currentInt + stepInt`");
+    if (!resFn.includes("let stepFloat = Float.fromInt(nextInt) -. Float.fromInt(startInt)")) {
+      syncIssues.push("fromThenToAsList (.res) missing `stepFloat` float step computation");
     }
-    if (!resFn.includes("switch E.toEnum(nextInt)")) {
-      syncIssues.push("fromThenToAsList (.res) no longer checks `switch E.toEnum(nextInt)`");
+    if (!resFn.includes("let nextFloat = currentFloat +. stepFloat")) {
+      syncIssues.push("fromThenToAsList (.res) missing `nextFloat` float advance");
+    }
+    if (!resFn.includes("let withinBounds = isForward ? nextFloat <= finishFloat : nextFloat >= finishFloat")) {
+      syncIssues.push("fromThenToAsList (.res) missing `withinBounds` guard");
+    }
+    if (!resFn.includes("switch E.toEnum(Int.fromFloat(nextFloat))")) {
+      syncIssues.push("fromThenToAsList (.res) missing `switch E.toEnum(Int.fromFloat(nextFloat))`");
+    }
+    if (!resFn.includes("List.reverse(nextAcc)")) {
+      syncIssues.push("fromThenToAsList (.res) missing `List.reverse(nextAcc)`");
     }
   }
 
@@ -141,17 +150,26 @@ console.log("=== 1. Code-to-Model Sync Check ===");
   if (!mjsFn) {
     syncIssues.push("fromThenToAsList not found in src/extensions/Relude_Extensions_BoundedEnum.res.mjs");
   } else {
-    if (!mjsFn.includes("nextInt - startInt | 0")) {
-      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing 32-bit `nextInt - startInt | 0`");
+    if (!mjsFn.includes("if (startInt === finishInt)")) {
+      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `if (startInt === finishInt)`");
     }
-    if (!mjsFn.includes("currentInt + stepInt | 0")) {
-      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing 32-bit `currentInt + stepInt | 0`");
+    if (!mjsFn.includes("let validDirection = isForward ? nextInt > startInt : nextInt < startInt;")) {
+      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `validDirection` guard");
     }
-    if (!mjsFn.includes("E.compare(current, finish)")) {
-      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `E.compare(current, finish)`");
+    if (!mjsFn.includes("let stepFloat = nextInt - startInt;")) {
+      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing float `let stepFloat = nextInt - startInt;`");
     }
-    if (!mjsFn.includes("E.toEnum(")) {
-      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `E.toEnum(...)`");
+    if (!mjsFn.includes("let nextFloat = currentFloat + stepFloat;")) {
+      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing float `let nextFloat = currentFloat + stepFloat;`");
+    }
+    if (!mjsFn.includes("let withinBounds = isForward ? nextFloat <= finishInt : nextFloat >= finishInt;")) {
+      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `withinBounds` guard");
+    }
+    if (!mjsFn.includes("E.toEnum(nextFloat | 0)")) {
+      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `E.toEnum(nextFloat | 0)`");
+    }
+    if (!mjsFn.includes("Stdlib_List.reverse(nextAcc)")) {
+      syncIssues.push("compiled fromThenToAsList (.res.mjs) missing `Stdlib_List.reverse(nextAcc)`");
     }
   }
 

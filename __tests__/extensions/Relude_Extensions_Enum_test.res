@@ -215,12 +215,53 @@ describe("Relude_Extensions_BoundedEnum", () => {
       (Dec, Oct, Jan, list{Dec, Oct, Aug, Jun, Apr, Feb}),
       (Dec, Feb, Jan, list{Dec, Feb}),
       (Dec, Jan, Jan, list{Dec, Jan}),
+      // Zero step
+      (Jan, Jan, Jan, list{Jan}),
+      (Jan, Jan, Dec, list{}),
+      (Dec, Dec, Jan, list{}),
+      // Interior finish / no overshoot
+      (Jan, Mar, Apr, list{Jan, Mar}),
+      (Jan, Mar, Feb, list{Jan}),
+      (Dec, Oct, Sep, list{Dec, Oct}),
+      (Dec, Oct, Nov, list{Dec}),
+      // Wrong direction
+      (Jun, Jul, Jan, list{}),
+      (Jun, May, Dec, list{}),
     },
     ((start, next, finish, expected)) => {
       let actual = Month.fromThenToAsList(~start, ~next, ~finish)
       expect(actual)->toEqual(expected)
     },
   )
+
+  {
+    module Int32BoundedEnum: Relude.Interface.BOUNDED_ENUM with type t = int = {
+      include Int.Ord
+      let bottom = -2147483648
+      let top = 2147483647
+      let pred = i => i > bottom ? Some(i - 1) : None
+      let succ = i => i < top ? Some(i + 1) : None
+      let cardinality = 0
+      let toEnum = i => Some(i)
+      let fromEnum = i => i
+    }
+    module Int32Ext = Relude.Extensions.BoundedEnum.BoundedEnumExtensions(Int32BoundedEnum)
+
+    testAll(
+      "fromThenToAsList extreme 32-bit bounds",
+      list{
+        (0, 1500000000, 2147483647, list{0, 1500000000}),
+        (-2147483648, -1500000000, -1000000000, list{-2147483648, -1500000000}),
+        (2147483647, 1500000000, 1000000000, list{2147483647, 1500000000}),
+        (-2147483648, 2147483647, 2147483647, list{-2147483648, 2147483647}),
+        (2147483647, -2147483648, -2147483648, list{2147483647, -2147483648}),
+      },
+      ((start, next, finish, expected)) => {
+        let actual = Int32Ext.fromThenToAsList(~start, ~next, ~finish)
+        expect(actual)->toEqual(expected)
+      },
+    )
+  }
   describe("Relude_Extensions_BoundedEnum", () => {
     let show = Show.show
     let parseOrd = inverseMapOrd(~ordA=module(Relude_String.Ord), show, ...)

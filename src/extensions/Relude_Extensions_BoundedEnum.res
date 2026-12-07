@@ -16,24 +16,33 @@ module BoundedEnumExtensions = (E: Relude_Interface.BOUNDED_ENUM) => {
   ) => {
     let startInt = E.fromEnum(start)
     let nextInt = E.fromEnum(next)
-    let stepInt = nextInt - startInt // Can be negative for backwards
-    let rec go = (acc: list<E.t>, current: E.t, currentInt: int): list<E.t> =>
-      switch E.compare(current, finish) {
-      | #equal_to => listAppend(current, acc)
-      | #less_than
-      | #greater_than =>
-        @ocaml.doc("
-        Since step can be positive or negative, we handle less_than
-        and greater_than the same way by just adding the step
-        ")
-        let nextInt =
-          currentInt + stepInt
-        switch E.toEnum(nextInt) {
-        | Some(next) => go(listAppend(current, acc), next, nextInt)
-        | None => listAppend(current, acc)
+    let finishInt = E.fromEnum(finish)
+    if startInt == finishInt {
+      list{start}
+    } else {
+      let isForward = startInt < finishInt
+      let validDirection = isForward ? nextInt > startInt : nextInt < startInt
+      if !validDirection {
+        list{}
+      } else {
+        let stepFloat = Float.fromInt(nextInt) -. Float.fromInt(startInt)
+        let finishFloat = Float.fromInt(finishInt)
+        let rec go = (acc: list<E.t>, current: E.t, currentFloat: float): list<E.t> => {
+          let nextAcc = list{current, ...acc}
+          let nextFloat = currentFloat +. stepFloat
+          let withinBounds = isForward ? nextFloat <= finishFloat : nextFloat >= finishFloat
+          if withinBounds {
+            switch E.toEnum(Int.fromFloat(nextFloat)) {
+            | Some(nextVal) => go(nextAcc, nextVal, nextFloat)
+            | None => List.reverse(nextAcc)
+            }
+          } else {
+            List.reverse(nextAcc)
+          }
         }
+        go(list{}, start, Float.fromInt(startInt))
       }
-    go(list{}, start, startInt)
+    }
   }
 
   @ocaml.doc("
