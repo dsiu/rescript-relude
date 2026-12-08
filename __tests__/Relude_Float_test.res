@@ -162,6 +162,15 @@ describe("Float", () => {
 
   test("fromInt", () => expect(Float.fromInt(3))->toEqual(3.0))
 
+  test("bottom and top finite bounds", () =>
+    expect((
+      Float.bottom == -.Float.top,
+      Float.lessThanOrEq(Float.bottom, -1.0),
+      Float.lessThanOrEq(Float.bottom, 0.0),
+      Float.lessThanOrEq(0.0, Float.top),
+    ))->toEqual((true, true, true, true))
+  )
+
   test("fractionalPart", () =>
     expect(
       Float.approximatelyEqual(~tolerance=0.0001, Float.fractionalPart(3.141592), 0.141592),
@@ -175,6 +184,15 @@ describe("Float", () => {
   )
 
   test("fractionalPart (negative half)", () => expect(Float.fractionalPart(-0.5))->toEqual(0.5))
+
+  test("fractionalPart (large floats beyond 32-bit int range)", () =>
+    expect((
+      Float.fractionalPart(3000000000.25),
+      Float.fractionalPart(-3000000000.25),
+      Float.fractionalPart(Float.top),
+      Float.fractionalPart(Float.bottom),
+    ))->toEqual((0.25, 0.25, 0.0, 0.0))
+  )
 
   test("floor (positive)", () => expect(Float.floor(1.999))->toEqual(1.0))
 
@@ -195,6 +213,17 @@ describe("Float", () => {
   test("round (below half)", () => expect(Float.round(0.4))->toEqual(0.0))
 
   test("round (above half)", () => expect(Float.round(0.8))->toEqual(1.0))
+
+  test("round (negative non-half and large floats)", () =>
+    expect((
+      Float.round(-1.2),
+      Float.round(-1.8),
+      Float.round(-0.2),
+      Float.round(-0.8),
+      Float.round(3000000000.25),
+      Float.round(-3000000000.25),
+    ))->toEqual((-1.0, -2.0, -0.0, -1.0, 3000000000.0, -3000000000.0))
+  )
 
   test("roundAsInt", () => expect(Float.roundAsInt(2.3))->toEqual(2))
 
