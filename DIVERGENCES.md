@@ -70,3 +70,24 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported `throttled` / `debounced` record types and `throttle` / `debounce` signatures are unchanged.
 - **Formal verification:** `node verification/throttle-debounce-state/verify.mjs` (10/10 checks, Z3 + Node; skill `.claude/skills/verify-throttle-debounce-state/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_Throttle_test.res` (3 tests: `cancel`, thrown callback, re-entrant `cancel`) and `__tests__/Relude_Debounce_test.res` (2 tests: re-entrant call in callback, thrown callback).
+
+---
+
+### 4. `Relude_Float`: `bottom`, `fractionalPart`, and `round` numeric correctness
+
+- **PR / Commits:** PR #4 (`615a32d`)
+- **Affected values and functions:**
+  - `Relude_Float.bottom` ([src/Relude_Float.res](src/Relude_Float.res))
+  - `Relude_Float.fractionalPart` ([src/Relude_Float.res](src/Relude_Float.res))
+  - `Relude_Float.round` ([src/Relude_Float.res](src/Relude_Float.res))
+- **Upstream & initial port behavior (verified against upstream `src/Relude_Float.re` and compiled `Relude_Float.bs.js`):**
+  - `bottom` was `Stdlib.min_float` upstream (`~2.225e-308`) and `Float.Constants.minValue` (`5e-324`) in the initial port — the smallest *positive* float, violating `bottom <= x` for `0.0` and all negative finite floats.
+  - `fractionalPart` truncated via 32-bit `toInt(v)` (`v | 0`), wrapping all floats with `|v| > 2^31 - 1` (e.g., `fractionalPart(3000000000.25)` returned `4294967296.25` instead of `0.25`).
+  - `round` branched on `fractionalPart(v) >= 0.5 ? ceil(v) : floor(v)`, rounding negative non-half floats in the wrong direction (e.g., `round(-1.2)` returned `-2.0` and `round(-1.8)` returned `-1.0`, error `0.8 > 0.5`).
+- **New behavior in this port:**
+  - `bottom` is `-.Float.Constants.maxValue` (`-Number.MAX_VALUE`), satisfying `bottom <= x <= top` for all finite IEEE-754 `Float64` values.
+  - `fractionalPart` computes `let absV = abs(v); absV -. Math.floor(absV)`, staying in `[0.0, 1.0)` for all finite `Float64` values without 32-bit integer truncation.
+  - `round` delegates directly to `Math.round`, returning the nearest integral float with `|round(v) - v| <= 0.5` and half-ties rounding toward `+infinity` (preserving existing `round(0.5) == 1.0` and `round(-1.5) == -1.0` semantics).
+- **Public signature impact:** None. Exported names and types are unchanged.
+- **Formal verification:** `node verification/float-rounding-bounds/verify.mjs` (9/9 checks, Z3 `QF_FP` + Node; skill `.claude/skills/verify-float-rounding-bounds/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Float_test.res` (3 tests: `bottom and top finite bounds`, `fractionalPart (large floats beyond 32-bit int range)`, and `round (negative non-half and large floats)`).

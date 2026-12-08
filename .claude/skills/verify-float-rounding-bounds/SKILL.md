@@ -12,14 +12,14 @@ description: "Formally verify Relude_Float bounds and rounding invariants (top, 
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `f8f485f` (`Merge pull request #3 from dsiu/fix/throttle-debounce-state-machines`)
+- **Sync commit:** `615a32d` (`fix(float): fix bottom, fractionalPart, and round numeric correctness`)
 - **Covered source file and functions:**
   - `src/Relude_Float.res` (compiled to `src/Relude_Float.res.mjs`):
     - `top` (`src/Relude_Float.res:90`, compiled to `src/Relude_Float.res.mjs:47`)
     - `bottom` (`src/Relude_Float.res:96`, compiled to `src/Relude_Float.res.mjs:49`)
     - `fractionalPart` (`src/Relude_Float.res:197-200`, compiled to `src/Relude_Float.res.mjs:124-127`)
-    - `round` (`src/Relude_Float.res:225`, compiled to `src/Relude_Float.res.mjs:145-151`)
-    - `roundAsInt` (`src/Relude_Float.res:230`, compiled to `src/Relude_Float.res.mjs:153-155`)
+    - `round` (`src/Relude_Float.res:225`, compiled to `src/Relude_Float.res.mjs:145-147`)
+    - `roundAsInt` (`src/Relude_Float.res:230`, compiled to `src/Relude_Float.res.mjs:149-151`)
 - **Verification artifacts:**
   - `verification/float-rounding-bounds/float_rounding.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_FP` with `qffp` tactic) IEEE-754 `Float64` model of `top`, `bottom`, `fractionalPart`, and `round`
   - `verification/float-rounding-bounds/verify.mjs` — Standalone Node ESM runner (zero external npm dependencies; runs code-to-model sync check, all 4 Z3 `Float64` proofs/checks, and 4 real-code test suites against compiled `src/Relude_Float.res.mjs`)
@@ -29,7 +29,7 @@ description: "Formally verify Relude_Float bounds and rounding invariants (top, 
 Run:
 
 ```bash
-git diff f8f485f -- src/Relude_Float.res
+git diff 615a32d -- src/Relude_Float.res
 ```
 
 If the diff touches `top`, `bottom`, `toInt`, `fractionalPart`, `floor`, `ceil`, `round`, or `roundAsInt`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -48,20 +48,18 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node` (tested with Node 26). Runt
 
 The suite runs 9 checks and exits `0` only when all 9 pass, or `1` when any check fails.
 
-### Baseline at sync commit `f8f485f` (3 PASS, 6 FAIL — captures pre-fix bugs)
+### Verified state at sync commit `615a32d` (9 PASS, 0 FAIL)
 
-**Passing checks at baseline (3):**
+All 9 checks pass (pre-fix baseline at `f8f485f` was 3 PASS, 6 FAIL):
 1. `code_to_model_sync` — confirms `src/Relude_Float.res` and `src/Relude_Float.res.mjs` match the modeled `top`, `bottom`, `fractionalPart`, `round`, and `roundAsInt`.
-2. `z3:top_is_maximum_finite` (`unsat`) — proved that `x <= top` (`Number.MAX_VALUE`) for all finite IEEE-754 `Float64` `x`.
-3. `real_fractional_part_small_range` — all 223/223 finite floats in `[-1000, 1000]` satisfy `0 <= fractionalPart(v) < 1` and match `|v| - trunc(|v|)` within `1e-12`.
-
-**Failing checks at baseline (6 — real bugs in `src/Relude_Float.res`):**
-4. `z3:bottom_is_minimum_finite` (`sat`) — `bottom` is `Number.MIN_VALUE` (`5e-324`), so `bottom <= x` fails for `x = 0.0` and all negative finite floats.
-5. `z3:fractional_part_in_unit_interval` (`sat`) — `toInt(v)` (`v | 0`) wraps `|v| > 2^31 - 1` (e.g. `3000000000.25` wraps to `-1294967296`), yielding `fractionalPart(v) >= 1.0`.
-6. `z3:round_nearest_integer` (`sat`) — even within `|v| <= 2^31 - 1`, negative non-half floats (e.g. `-1.2` -> `-2.0`, `-1.8` -> `-1.0`) violate `|round(v) - v| <= 0.5`.
-7. `real_top_and_bottom_bounds` — fails on zero and negative finite floats because `bottom = 5e-324`.
-8. `real_fractional_part_large_floats` — fails on floats with `|v| > 2^31 - 1` (e.g. `fractionalPart(2147483648.25) = 4294967296.25`).
-9. `real_round_negative_and_positive` — fails on negative non-half floats (e.g. `-5e-324` -> `-1`, `-1.2` -> `-2`, `-1.8` -> `-1`) and large floats.
+2. `z3:bottom_is_minimum_finite` (`unsat`) — proved `bottom <= x` (`-Number.MAX_VALUE`) for all finite IEEE-754 `Float64` `x`.
+3. `z3:top_is_maximum_finite` (`unsat`) — proved `x <= top` (`Number.MAX_VALUE`) for all finite IEEE-754 `Float64` `x`.
+4. `z3:fractional_part_in_unit_interval` (`unsat`) — proved `0.0 <= fractionalPart(v) < 1.0` for all finite IEEE-754 `Float64` `v`.
+5. `z3:round_nearest_integer` (`unsat`) — proved `round(v)` is a finite integral float with `|round(v) - v| <= 0.5` for all finite IEEE-754 `Float64` `v`.
+6. `real_top_and_bottom_bounds` — all 10/10 finite float samples satisfy `bottom <= x <= top`.
+7. `real_fractional_part_small_range` — all 223/223 finite floats in `[-1000, 1000]` satisfy `0 <= fractionalPart(v) < 1` and match `|v| - trunc(|v|)` within `1e-12`.
+8. `real_fractional_part_large_floats` — all 12/12 large floats (`|v| > 2^31 - 1`) satisfy `0 <= fractionalPart(v) < 1`.
+9. `real_round_negative_and_positive` — all 165/165 floats (positive, negative, half ties, and large `|v| > 2^31 - 1`) satisfy integer output, `|round(v) - v| <= 0.5`, and tie-breaking.
 
 ### Telling a Real Bug from a Modeling Error
 
@@ -80,12 +78,10 @@ When an intended change modifies `top`, `bottom`, `fractionalPart`, `round`, or 
 ## Scope, Bounds, and Assumptions
 
 - **Verified:**
-  - All finite IEEE-754 binary64 (`Float64`) values in Z3 `QF_FP` for `bottom <= x` (`bottom_is_minimum_finite`), `x <= top` (`top_is_maximum_finite`), and `0.0 <= fractionalPart(v) < 1.0` (`fractional_part_in_unit_interval`).
-  - All finite IEEE-754 `Float64` values with `|v| <= 2^31 - 1` in Z3 `QF_FP` for `round_nearest_integer` (`is_integral(round(v))` and `|round(v) - v| <= 0.5`).
+  - All finite IEEE-754 binary64 (`Float64`) values in Z3 `QF_FP` for `bottom <= x` (`bottom_is_minimum_finite`), `x <= top` (`top_is_maximum_finite`), `0.0 <= fractionalPart(v) < 1.0` (`fractional_part_in_unit_interval`), and `is_integral(round(v)) && |round(v) - v| <= 0.5` (`round_nearest_integer`).
   - Real-code execution against compiled `src/Relude_Float.res.mjs` across finite bound samples, 223 small-range floats in `[-1000, 1000]`, 12 large floats with `|v| > 2^31 - 1`, and 165 rounding/tie-break cases (positive, negative, half, non-half, `-0.0`, `0.0`, and large floats).
 - **Assumptions:**
-  - JavaScript runtime follows IEEE-754 binary64 arithmetic, ECMAScript `ToInt32` (`| 0`), and `Math.floor`/`Math.ceil`/`Math.trunc`/`Math.round` semantics.
-  - In the pre-fix `float_rounding.smt2` model, `relude_to_int_fp` is exact on `[-2^32, 2^32)` and approximates `|trunc(v)| >= 2^32` with `0.0` (exact for `|v| >= 2^84`) to avoid slow `QF_FP` division while preserving exactness inside 32-bit range and the exact wraparound boundary.
+  - JavaScript runtime follows IEEE-754 binary64 arithmetic and ECMAScript `Math.floor`/`Math.ceil`/`Math.round` semantics.
 - **Left out (not covered by this suite):**
   - Non-finite inputs (`NaN`, `+Infinity`, `-Infinity`) and signed-zero identity (`Object.is(round(-0.1), -0)` vs `+0`).
   - `toPrecision`, `approximatelyEqual`, `floorAsInt`, `ceilAsInt`, and 32-bit overflow behavior of `roundAsInt` when `|v| > 2^31 - 1` (inherent to 32-bit `int`).

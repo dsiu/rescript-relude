@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_Float (top, bottom, fractionalPart, round, roundAsInt).
  *
- * Sync commit: f8f485f (Merge pull request #3 from dsiu/fix/throttle-debounce-state-machines)
+ * Sync commit: 615a32d (fix(float): fix bottom, fractionalPart, and round numeric correctness)
  * Covers: src/Relude_Float.res:90-96,197-230
- *         (compiled to src/Relude_Float.res.mjs:47-49,124-155)
+ *         (compiled to src/Relude_Float.res.mjs:47-49,124-151)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled Relude_Float.res.mjs).
  * Exit code: 0 if all checks pass, 1 if any check fails (including known baseline findings).
@@ -62,57 +62,57 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("roundAsInt export is missing or not a function");
   }
 
-  // Check src/Relude_Float.res against modeled baseline
+  // Check src/Relude_Float.res against modeled implementation
   if (!resSrc.includes("let top: float = Float.Constants.maxValue")) {
     syncIssues.push("src/Relude_Float.res `top` no longer matches modeled `Float.Constants.maxValue`");
   }
-  if (!resSrc.includes("let bottom: float = Float.Constants.minValue")) {
-    syncIssues.push("src/Relude_Float.res `bottom` no longer matches modeled `Float.Constants.minValue`");
+  if (!resSrc.includes("let bottom: float = -.Float.Constants.maxValue")) {
+    syncIssues.push("src/Relude_Float.res `bottom` no longer matches modeled `-.Float.Constants.maxValue`");
   }
   const resFracMatch = resSrc.match(/let fractionalPart = v => \{[\s\S]*?\n\}/);
   if (!resFracMatch) {
     syncIssues.push("fractionalPart not found in src/Relude_Float.res");
   } else {
     const fn = resFracMatch[0];
-    if (!fn.includes("let whole = fromInt(toInt(v))")) {
-      syncIssues.push("src/Relude_Float.res `fractionalPart` no longer uses `fromInt(toInt(v))`");
+    if (!fn.includes("let absV = abs(v)")) {
+      syncIssues.push("src/Relude_Float.res `fractionalPart` no longer binds `absV = abs(v)`");
     }
-    if (!fn.includes("abs(v >= 0.0 ? v -. whole : v +. abs(whole))")) {
-      syncIssues.push("src/Relude_Float.res `fractionalPart` no longer matches modeled subtraction/addition");
+    if (!fn.includes("absV -. Math.floor(absV)")) {
+      syncIssues.push("src/Relude_Float.res `fractionalPart` no longer matches modeled `absV -. Math.floor(absV)`");
     }
   }
-  if (!resSrc.includes("let round = v => fractionalPart(v) >= 0.5 ? ceil(v) : floor(v)")) {
-    syncIssues.push("src/Relude_Float.res `round` no longer matches modeled `fractionalPart(v) >= 0.5 ? ceil(v) : floor(v)`");
+  if (!resSrc.includes("let round = Math.round")) {
+    syncIssues.push("src/Relude_Float.res `round` no longer matches modeled `Math.round`");
   }
   if (!resSrc.includes("let roundAsInt = v => toInt(round(v))")) {
     syncIssues.push("src/Relude_Float.res `roundAsInt` no longer matches `toInt(round(v))`");
   }
 
-  // Check compiled src/Relude_Float.res.mjs against modeled baseline
+  // Check compiled src/Relude_Float.res.mjs against modeled implementation
   if (!mjsSrc.includes("let top = Number.MAX_VALUE;")) {
     syncIssues.push("src/Relude_Float.res.mjs `top` no longer matches `Number.MAX_VALUE`");
   }
-  if (!mjsSrc.includes("let bottom = Number.MIN_VALUE;")) {
-    syncIssues.push("src/Relude_Float.res.mjs `bottom` no longer matches `Number.MIN_VALUE`");
+  if (!mjsSrc.includes("let bottom = - Number.MAX_VALUE;")) {
+    syncIssues.push("src/Relude_Float.res.mjs `bottom` no longer matches `- Number.MAX_VALUE`");
   }
   const mjsFracMatch = mjsSrc.match(/function fractionalPart\(v\) \{[\s\S]*?\n\}/);
   if (!mjsFracMatch) {
     syncIssues.push("fractionalPart not found in src/Relude_Float.res.mjs");
   } else {
     const fn = mjsFracMatch[0];
-    if (!fn.includes("let whole = v | 0;")) {
-      syncIssues.push("src/Relude_Float.res.mjs `fractionalPart` no longer uses `v | 0`");
+    if (!fn.includes("let absV = abs(v);")) {
+      syncIssues.push("src/Relude_Float.res.mjs `fractionalPart` no longer computes `absV = abs(v)`");
     }
-    if (!fn.includes("return abs(v >= 0.0 ? v - whole : v + abs(whole));")) {
+    if (!fn.includes("return absV - Math.floor(absV);")) {
       syncIssues.push("src/Relude_Float.res.mjs `fractionalPart` body drifted from model");
     }
   }
-  const mjsRoundMatch = mjsSrc.match(/function round\(v\) \{[\s\S]*?\n\}/);
+  const mjsRoundMatch = mjsSrc.match(/function round\(prim\) \{[\s\S]*?\n\}/);
   if (!mjsRoundMatch) {
     syncIssues.push("round not found in src/Relude_Float.res.mjs");
   } else {
     const fn = mjsRoundMatch[0];
-    if (!fn.includes("fractionalPart(v) >= 0.5") || !fn.includes("Math.ceil(v)") || !fn.includes("Math.floor(v)")) {
+    if (!fn.includes("return Math.round(prim);")) {
       syncIssues.push("src/Relude_Float.res.mjs `round` body drifted from model");
     }
   }
