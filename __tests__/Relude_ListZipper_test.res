@@ -483,6 +483,29 @@ describe("ListZipper", () => {
     )
   )
 
+  test("moveToIndexWithMod negative indices", () => {
+    let z = LZ.make(list{2, 1}, 3, list{4, 5})
+    let singleton = LZ.makeWithFocus(1)
+    let az = Relude.ArrayZipper.make([2, 1], 3, [4, 5])
+    expect((
+      z->LZ.moveToIndexWithMod(-1, _),
+      z->LZ.moveToIndexWithMod(-5, _),
+      z->LZ.moveToIndexWithMod(-6, _),
+      z->LZ.moveToIndexWithMod(Relude.Int.bottom, _),
+      singleton->LZ.moveToIndexWithMod(-1, _),
+      singleton->LZ.moveToIndexWithMod(Relude.Int.bottom, _),
+      az->Relude.ArrayZipper.moveToIndexWithMod(-1, _),
+    ))->toEqual((
+      LZ.make(list{4, 3, 2, 1}, 5, list{}),
+      LZ.make(list{}, 1, list{2, 3, 4, 5}),
+      LZ.make(list{4, 3, 2, 1}, 5, list{}),
+      LZ.make(list{2, 1}, 3, list{4, 5}),
+      LZ.makeWithFocus(1),
+      LZ.makeWithFocus(1),
+      Relude.ArrayZipper.make([4, 3, 2, 1], 5, []),
+    ))
+  })
+
   test("moveToIndexWithClamp no-op", () =>
     expect(LZ.make(list{2, 1}, 3, list{4, 5})->LZ.moveToIndexWithClamp(2, _))->toEqual(
       LZ.make(list{2, 1}, 3, list{4, 5}),
