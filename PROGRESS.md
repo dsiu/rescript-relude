@@ -1,7 +1,7 @@
 # Formal Verification & Bug-Fix Progress
 
 **Last updated:** 2026-12-09
-**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PRs #16–#17 merges `6253bfd`, `f79bdcb`)
+**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PRs #18–#24 merges `7a90b86`..`734c362`)
 **Original Relude reference repo:** `/Users/dsiu/code/playground/relude`
 
 ---
@@ -39,7 +39,7 @@ Follow this exact workflow for every fix in subsequent sessions:
 
 ---
 
-## Completed Fixes (14 Bug-Fix PRs Merged, 150/150 Verification Checks Passing)
+## Completed Fixes (21 Bug-Fix PRs Merged, 227/227 Verification Checks Passing)
 
 | PR | Merge Commit | Module / Scope | Upstream? | Formal Verification Suite | Checks |
 |---|---|---|---|---|---|
@@ -57,11 +57,18 @@ Follow this exact workflow for every fix in subsequent sessions:
 | [#12](https://github.com/dsiu/rescript-relude/pull/12) | `b941da4` | `Relude_AsyncResult.apply`: return `Loading` instead of `Init` for `(Loading, Complete(Ok(_)))` and `(Loading, Reloading(Ok(_)))` (6×6 Z3 proof) | Yes | `verification/async-result-apply/verify.mjs` | 11/11 PASS |
 | [#13](https://github.com/dsiu/rescript-relude/pull/13) | `17aea0e` | `Relude_SequenceZipper` & `Relude_TreeZipper` `move*TimesWithClamp`: no-op (`times <= 0` guard) instead of clamping to far boundary on negative counts | Yes | `verification/zipper-move-times-clamp/verify.mjs` | 11/11 PASS |
 | [#15](https://github.com/dsiu/rescript-relude/pull/15) | `0e565ac` | `Relude_Extensions_BoundedEnum.inverseMap*`: staged uncurried signatures (`(...) => a => option<E.t>`) building `lookupList` / `Map.Make` once per handle (inherited by `Relude_{Bool,Ordering,Unit}`) | v12 port | `verification/bounded-enum-inverse-map-staging/verify.mjs` | 10/10 PASS |
+| [#18](https://github.com/dsiu/rescript-relude/pull/18) | `7a90b86` | `Relude_Ordering.BoundedEnum.toEnum`: return `None` for out-of-range ints (`-1`/`0`/`1` only), restoring `BOUNDED_ENUM` partial bijection while keeping `fromInt` clamping | Yes | `verification/ordering-to-enum-bijection/verify.mjs` | 10/10 PASS |
+| [#19](https://github.com/dsiu/rescript-relude/pull/19) | `18bc99d` | `Relude_Js_Promise.toIO` & `toIOLazy`: `settled` ref guard guaranteeing single-shot `onDone` even when `onDone(Ok(v))` throws | Yes | `verification/js-promise-to-io-single-shot/verify.mjs` | 11/11 PASS |
+| [#20](https://github.com/dsiu/rescript-relude/pull/20) | `2dfcc38` | `Relude_SequenceZipper.WithSequence.Traversable.traverse`: traverse `S.reverse(left)` and re-reverse on reconstruction (inherited by `ListZipper` & `ArrayZipper`) | Yes | `verification/sequence-zipper-traverse-order/verify.mjs` | 11/11 PASS |
+| [#21](https://github.com/dsiu/rescript-relude/pull/21) | `503d863` | `Relude_IO.compose` (`<<<`/`andThen`/`>>>`): eagerly bind composed thunks during `unsafeRunAsync` so effects run once instead of leaking into the returned pure function | v12 port | `verification/io-compose-staging/verify.mjs` | 11/11 PASS |
+| [#22](https://github.com/dsiu/rescript-relude/pull/22) | `f1ebba9` | `Relude_String.replaceFirst`: literal first-occurrence substitution via `indexOf` + `slice`/`sliceToEnd`, preventing JS `$` pattern expansion (`$&`, `$$`, `` $` ``, `$'`, `$1`) | Yes | `verification/string-replace-first-literal/verify.mjs` | 12/12 PASS |
+| [#23](https://github.com/dsiu/rescript-relude/pull/23) | `734c362` | `Relude_IO` nested `Apply` rewrites (`catchError`/`flip`/`summonError`/`unsummonError` + `compose` `Throw`/`Apply`): preserve `Apply` parallelism and right-hand error precedence | Yes | `verification/io-nested-apply-rewrites/verify.mjs` | 11/11 PASS |
+| [#24](https://github.com/dsiu/rescript-relude/pull/24) | `7371955` | `Relude_Decimal.show`: accurate zero-padding, sign placement, and `Int.bottom`-safe formatting for `exponent < 0` using `String.slice` | Yes | `verification/decimal-show-negative-exponent/verify.mjs` | 11/11 PASS |
 
-Current baseline on `rescript-v12` (`f79bdcb`):
-- **Build:** 192/192 modules compiled, 0 warnings.
-- **Jest:** 47/47 suites passed (2431 passed, 9 skipped, 2440 total).
-- **Formal verifiers:** 150/150 checks passed across 14 suites (`yarn verify`), all 14 `SKILL.md` sync-commit diffs empty.
+Current baseline on `rescript-v12` (`734c362`):
+- **Build:** 193/193 modules compiled, 0 warnings.
+- **Jest:** 48/48 suites passed (2492 passed, 9 skipped, 2501 total).
+- **Formal verifiers:** 227/227 checks passed across 21 suites (`yarn verify`), all 21 `SKILL.md` sync-commit diffs empty.
 - **CI & Verification Infrastructure PRs Merged:**
   - [#14](https://github.com/dsiu/rescript-relude/pull/14) (`b61443b`): Added Node.js `26.x` to GitHub Actions CI matrix.
   - [#16](https://github.com/dsiu/rescript-relude/pull/16) (`6253bfd`): Added `yarn verify` script in `package.json` and Z3 installation + `yarn verify` gate in `.github/workflows/node.js.yml`.
@@ -71,31 +78,7 @@ Current baseline on `rescript-v12` (`f79bdcb`):
 
 ## Remaining Candidate Fixes (Prioritized)
 
-Identified via full-codebase audit on `rescript-v12` (`1017f33`); every counterexample below was verified against compiled `.res.mjs` output.
-
-### Tier 1 — Highest-Impact Unambiguous Bugs
-
-1. **`Relude_IO.compose` (`<<<` / `>>>`) uncurried staging bug (`src/Relude_IO.res:512-750`) [v12 port]:**
-   - Partial application of 3-arg uncurried `>>` and `x => getAToB()(x)` defers `Suspend`/`Map`/`Apply` thunks out of `unsafeRunAsync` into the returned pure function `'a => 'c` (`count == 0` after `unsafeRunAsync`, then increments on every `fn(x)` call).
-   - **FV approach:** Z3 `QF_LIA` effect-execution-count model (1 during `unsafeRunAsync`, 0 during subsequent `fn(x)` calls) + Node runtime checks.
-2. **`Relude_Js_Promise.toIO` & `toIOLazy` double `onDone` callback (`src/js/Relude_Js_Promise.res:12-30`) [Upstream]:**
-   - `.catch` is chained *after* `.then(v => Promise.resolve(onDone(Ok(v))))`, so if `onDone(Ok(v))` throws, `.catch` fires `onDone(Error(e))` a second time, violating `IO.async`'s single-shot contract.
-   - **FV approach:** Z3 finite-state / `QF_LIA` single-shot `onDone` proof + Node runtime checks.
-3. **`Relude_Decimal.show` numerically wrong & malformed output for `exponent < 0` (`src/Relude_Decimal.res:65-79`) [Upstream]:**
-   - `Decimal(5, -2)` (`0.05`) renders as `".5"` (10× wrong), `Decimal(5, -3)` as `".5"` (100× wrong), `Decimal(-5, -2)` as `".-5"` (invalid syntax + 10× wrong), `Decimal(0, -2)` as `".0"`.
-   - **FV approach:** Z3 `QF_SLIA` (sign placement, zero-padding length, decimal-value preservation).
-4. **`Relude_String.replaceFirst` silent JS `$` pattern expansion (`src/Relude_String.res:683-684`) [Upstream]:**
-   - Delegates to JS `String.prototype.replace`, expanding `$&`, `$$`, `` $` ``, `$'` in `replaceWith` (e.g., `replaceWith="$$100"` -> `"$100"`), disagreeing with `replaceEach` on single-match inputs.
-   - **FV approach:** Z3 `QF_SLIA` literal first-occurrence substitution + agreement with `replaceEach`.
-5. **`Relude_Ordering.BoundedEnum.toEnum` never returns `None` (`src/Relude_Ordering.res:114-120`) [Upstream]:**
-   - `toEnum = i => Some(fromInt(i))` maps every `i < 0` to `Some(#less_than)` and `i > 0` to `Some(#greater_than)`, violating `BOUNDED_ENUM` partial bijection (`toEnum(i) == Some(x) <=> fromEnum(x) == i`).
-   - **FV approach:** Z3 `QF_LIA` bijection and cardinality proof.
-6. **`Relude_SequenceZipper.WithSequence.Traversable.traverse` visits `left` in reversed storage order (`src/Relude_SequenceZipper.res:253-257`) [Upstream]:**
-   - Inherited by `ListZipper` and `ArrayZipper`; breaks `Traversable`/`Foldable` consistency for any non-commutative `Applicative` (`List`, `Validation`, `Writer`, `State`, `Result`, `IO`).
-   - **FV approach:** Z3 `QF_SLIA` / sequence-order equivalence with `Foldable.foldMap` and focus-shift invariance.
-7. **`Relude_IO` remaining nested `Apply` AST-rewriting bugs (`src/Relude_IO.res:534-1268`) [Upstream, PR #1 follow-up]:**
-   - `catchError{Map,FlatMap}`, `flip{Map,FlatMap}`, `summonError{Map,FlatMap}`, `unsummonError{Apply,FlatMap}`, and `compose{Apply,Throw,SuspendIO,Async}` rewrite nested `Apply` into sequential `FlatMap`, breaking error precedence and destroying parallelism / skipping side effects.
-   - **FV approach:** Z3 ADT / `QF_LIA` AST-semantics equivalence model.
+All 7 Tier 1 candidates have been implemented, formally verified, tested in Jest, and merged (PRs #18–#24). Remaining candidates from the `1017f33` codebase audit:
 
 ### Tier 2 — Algebraic Law Violations & Numeric/Performance Bugs
 
@@ -119,4 +102,4 @@ Identified via full-codebase audit on `rescript-v12` (`1017f33`); every countere
 ## How to Resume in a New Session
 
 Start a new session with:
-> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then implement and formally verify Candidate #1 (`Relude_IO.compose` uncurried staging bug) following the established 3-commit PR workflow in `PROGRESS.md`.
+> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then review Tier 2 candidates (starting with `Relude_StateT.apply` / `Relude_RWST.applyWithAppendLog` or `Relude_Float.toPrecision`) and implement the next fix following the established 3-commit PR workflow in `PROGRESS.md`.
