@@ -2,7 +2,7 @@
 /**
  * Formal verification suite for Relude_Decimal.show (negative exponents & negative mantissas).
  *
- * Sync commit: 398a977 (fix(decimal): format negative-exponent and negative-mantissa decimals accurately in show)
+ * Sync commit: 7a02677 (fix(decimal): use String.slice instead of deprecated String.sliceToEnd)
  * Covers:
  *   - src/Relude_Decimal.res:65-91 (compiled to src/Relude_Decimal.res.mjs:23-55)
  *
@@ -67,9 +67,9 @@ console.log("=== 1. Code-to-Model Sync Check ===");
         "show (.res) uses Int.abs (overflows on Int.bottom = -2147483648)"
       );
     }
-    if (!/mantissa\s*<\s*0/.test(showRes) || !/sliceToEnd/.test(showRes)) {
+    if (!/mantissa\s*<\s*0/.test(showRes) || !/String\.slice\b/.test(showRes)) {
       syncIssues.push(
-        "show (.res) does not extract sign & unsigned digits via `mantissa < 0` and `sliceToEnd`"
+        "show (.res) does not extract sign & unsigned digits via `mantissa < 0` and `String.slice`"
       );
     }
     if (!/"0\."/.test(showRes) || !/Relude_String\.repeat/.test(showRes)) {

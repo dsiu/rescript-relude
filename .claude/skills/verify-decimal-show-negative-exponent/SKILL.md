@@ -17,7 +17,7 @@ description: "Formally verify Relude_Decimal.show formats negative-exponent and 
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `398a977` (`fix(decimal): format negative-exponent and negative-mantissa decimals accurately in show`)
+- **Sync commit:** `7a02677` (`fix(decimal): use String.slice instead of deprecated String.sliceToEnd`)
 - **Covered source file and functions:**
   - `src/Relude_Decimal.res` (compiled to `src/Relude_Decimal.res.mjs`):
     - `show` (`src/Relude_Decimal.res:65-91`, compiled to `src/Relude_Decimal.res.mjs:23-55`)
@@ -30,7 +30,7 @@ description: "Formally verify Relude_Decimal.show formats negative-exponent and 
 Run:
 
 ```bash
-git diff 398a977 -- src/Relude_Decimal.res
+git diff 7a02677 -- src/Relude_Decimal.res
 ```
 
 If the diff touches `show`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -49,7 +49,7 @@ Requirements: `z3` and `node`. Runtime is under 1 second.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Baseline at sync commit `398a977` (11 PASS, 0 FAIL)
+### Baseline at sync commit `7a02677` (11 PASS, 0 FAIL)
 
 **All 11 checks pass (11 PASS, 0 FAIL):**
 1. `code_to_model_sync` — confirms `src/Relude_Decimal.{res,res.mjs}` `show` safely extracts sign/digits without `Int.abs` and zero-pads negative exponents.
