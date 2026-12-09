@@ -642,7 +642,12 @@ module WithSequence = (S: Relude_Interface.SEQUENCE) => {
   Moves the focus to the given index modulus the length of the zipper.
   ")
   let moveToIndexWithMod: 'a. (int, t<'a>) => t<'a> = (target, z) => {
-    let modTarget = mod(target, length(z))
+    let len = length(z)
+    let rem = mod(target, len)
+    let modTarget = switch rem < 0 {
+    | true => rem + len
+    | false => rem
+    }
     moveToIndex(modTarget, z)->Relude_Option.getOrThrow // Should be safe with index mod length
   }
 

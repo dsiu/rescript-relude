@@ -645,6 +645,24 @@ describe("List", () => {
     })
   )
 
+  test("chunk non-positive size", () =>
+    expect((
+      list{1, 2, 3}->List.chunk(0, _),
+      list{1, 2, 3}->List.chunk(-1, _),
+      list{1, 2, 3}->List.chunk(-5, _),
+      list{}->List.chunk(0, _),
+      list{}->List.chunk(-1, _),
+      list{}->List.chunk(-5, _),
+    ))->toEqual((
+      list{list{1, 2, 3}},
+      list{list{1, 2, 3}},
+      list{list{1, 2, 3}},
+      list{list{}},
+      list{list{}},
+      list{list{}},
+    ))
+  )
+
   test("List.Float.sum empty", () => expect(List.Float.sum(list{}))->toEqual(0.))
 
   test("List.Float.sum one", () => expect(List.Float.sum(list{1.}))->toEqual(1.))

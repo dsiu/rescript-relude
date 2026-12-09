@@ -555,8 +555,8 @@ let removeAt: 'a. (int, list<'a>) => list<'a> = (targetIndex, xs) => {
 Creates a list of elements split into groups the length of size. If the list
 can't be split evenly, the final chunk will be the remaining elements.
 ")
-let rec chunk: 'a. (int, list<'a>) => list<list<'a>> = (size, xs) => {
-  xs->Relude_List_Instances.length <= size
-    ? list{xs}
-    : list{xs->take(size, _), ...xs->(drop(size, _))->chunk(size, _)}
-}
+let rec chunk: 'a. (int, list<'a>) => list<list<'a>> = (size, xs) =>
+  switch size < 1 || xs->Relude_List_Instances.length <= size {
+  | true => list{xs}
+  | false => list{xs->take(size, _), ...xs->(drop(size, _))->chunk(size, _)}
+  }
