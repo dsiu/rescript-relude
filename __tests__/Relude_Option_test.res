@@ -95,6 +95,19 @@ describe("Option", () => {
     expect(Option.getOrElse(0, None))->toEqual(0)
   )
 
+  test("getOrThrow extracts value when option is Some", () =>
+    expect((Option.getOrThrow(Some(1)), Option.getOrThrow(Some("a"))))->toEqual((1, "a"))
+  )
+
+  test("getOrThrow unboxes nested option", () =>
+    expect((Option.getOrThrow(Some(None)), Option.getOrThrow(Some(Some(42)))))->toEqual((
+      None,
+      Some(42),
+    ))
+  )
+
+  test("getOrThrow throws when option is None", () => expect(() => Option.getOrThrow(None))->toThrow)
+
   test("toList has one item when option is Some", () =>
     expect(Option.toList(Some("a")))->toEqual(list{"a"})
   )
