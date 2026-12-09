@@ -1,6 +1,6 @@
 ; Formal SMT-LIB2 model of Relude_IO.compose (`<<<` / `andThen` / `>>>`) thunk staging
 ; Source:
-;   - src/Relude_IO.res:508-765 (sync commit af9fba9)
+;   - src/Relude_IO.res:508-909 (sync commit 7d60e79)
 ;     Compiled JS: src/Relude_IO.res.mjs (composePure, composeSuspend, composeSuspendIO,
 ;     composeAsync, composeMap, composeApply, composeFlatMap)
 ;
@@ -41,14 +41,15 @@
 (set-logic QF_LIA)
 
 ; ============================================================================
-; Current Implementation Under Verification (src/Relude_IO.res:508-765)
+; Current Implementation Under Verification (src/Relude_IO.res:508-909)
 ; ============================================================================
-; Pre-fix baseline at af9fba9:
-;   Partial application of 3-arg `>>` and `x => getAToB()(x)` / `x => r0ToAToB(r0)(x)`
-;   defers thunk evaluation into the returned pure function (`false`).
+; Fixed implementation at 7d60e79:
+;   Every compose* specialization eagerly binds thunk/mapper results via `let`
+;   during `unsafeRunAsync` before returning the pure closure `x => bToC(aToB(x))`
+;   (`true`).
 
 (define-fun impl_evaluates_eagerly () Bool
-  false)
+  true)
 
 ; ============================================================================
 ; Effect-Execution-Count Model

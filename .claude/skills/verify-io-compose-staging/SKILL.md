@@ -7,7 +7,7 @@ description: "Formally verify Relude_IO.compose (`<<<` / `andThen` / `>>>`) in s
 
 ## Property & Harm
 
-- **Property:** All `compose*` specializations in `src/Relude_IO.res:508-765` (`composePure`, `composeThrow`, `composeSuspend`, `composeSuspendIO`, `composeAsync`, `composeMap`, `composeApply`, `composeFlatMap`) must evaluate their IO thunks and mappers (`getAToB()`, `getBToC()`, `r0ToAToB(r0)`, `r0ToBToC(r0)`) exactly once during `unsafeRunAsync` before returning the composed pure function `'a => 'c`:
+- **Property:** All `compose*` specializations in `src/Relude_IO.res:508-909` (`composePure`, `composeThrow`, `composeSuspend`, `composeSuspendIO`, `composeAsync`, `composeMap`, `composeApply`, `composeFlatMap`) must evaluate their IO thunks and mappers (`getAToB()`, `getBToC()`, `r0ToAToB(r0)`, `r0ToBToC(r0)`) exactly once during `unsafeRunAsync` before returning the composed pure function `'a => 'c`:
   1. Immediately after `unsafeRunAsync` settles with `Ok(fn)`, every reached `Suspend`/`Map`/`Apply` thunk has executed exactly `1` time.
   2. Calling the returned pure function `fn` any `K >= 0` times executes those thunks `0` additional times (total count remains `1`).
   3. When `ioBToC` is `Throw(e)`, deferred LHS thunks are short-circuited and execute `0` times.
@@ -15,12 +15,12 @@ description: "Formally verify Relude_IO.compose (`<<<` / `andThen` / `>>>`) in s
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `af9fba9` (pre-fix baseline on `rescript-v12`)
+- **Sync commit:** `7d60e79` (`fix(io): evaluate composed IO thunks once during unsafeRunAsync`)
 - **Covered source file and functions:**
   - `src/Relude_IO.res` (compiled to `src/Relude_IO.res.mjs`):
     - `compose` (`src/Relude_IO.res:490-503`)
-    - `composePure`, `composeThrow`, `composeSuspend`, `composeSuspendIO`, `composeAsync`, `composeMap`, `composeApply`, `composeFlatMap` (`src/Relude_IO.res:508-765`)
-    - `<<<`, `andThen`, `>>>` (`src/Relude_IO.res:771-786`)
+    - `composePure`, `composeThrow`, `composeSuspend`, `composeSuspendIO`, `composeAsync`, `composeMap`, `composeApply`, `composeFlatMap` (`src/Relude_IO.res:508-909`)
+    - `<<<`, `andThen`, `>>>` (`src/Relude_IO.res:915-930`)
 - **Verification artifacts:**
   - `verification/io-compose-staging/model.smt2` — Z3 SMT-LIB2 (`QF_LIA`) effect-execution-count model over symbolic call counts `K >= 0`
   - `verification/io-compose-staging/verify.mjs` — Standalone zero-dependency Node ESM runner (code-to-model sync check, Z3 proofs, and compiled `src/Relude_IO.res.mjs` runtime matrix)
@@ -30,7 +30,7 @@ description: "Formally verify Relude_IO.compose (`<<<` / `andThen` / `>>>`) in s
 Run:
 
 ```bash
-git diff af9fba9 -- src/Relude_IO.res
+git diff 7d60e79 -- src/Relude_IO.res
 ```
 
 If the diff touches `compose*`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -49,13 +49,20 @@ Requirements: `z3` and `node`. Runtime is under 2 seconds.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Baseline at sync commit `af9fba9` (pre-fix: 1 PASS, 10 FAIL)
+### Baseline at sync commit `7d60e79` (11 PASS, 0 FAIL)
 
-At pre-fix commit `af9fba9`, `impl_evaluates_eagerly` is `false` and 10 checks fail as expected (catching the uncurried staging bug):
-- `code_to_model_sync` — FAIL (detects deferred thunks inside `>>` / `x => getAToB()(x)` / `x => r0ToAToB(r0)(x)`).
-- `z3:suspend_rhs_evals_once_on_run`, `z3:suspend_lhs_evals_once_on_run`, `z3:suspend_both_eval_once_on_run`, `z3:map_rhs_evals_once_on_run`, `z3:apply_rhs_evals_once_on_run`, `z3:map_apply_lhs_evals_once_on_run` — FAIL (`sat`, counterexample: `0` on run, `K` on calls).
-- `z3:throw_rhs_skips_lhs_thunk` — PASS (`unsat`).
-- `real_compose_suspend_matrix`, `real_compose_map_and_apply_matrix`, `real_compose_infix_and_throw` — FAIL (counts are `0` after `unsafeRunAsync` and `3` after 3 calls to `fn`).
+**All 11 checks pass (11 PASS, 0 FAIL):**
+1. `code_to_model_sync` — confirms `src/Relude_IO.{res,res.mjs}` `compose*` helpers eagerly bind all thunks before returning composed pure functions.
+2. `z3:suspend_rhs_evals_once_on_run` (`unsat`) — proved for all `K >= 0`: RHS `Suspend` evaluates once during `unsafeRunAsync` and `0` times per `fn(x)` call.
+3. `z3:suspend_lhs_evals_once_on_run` (`unsat`) — proved for all `K >= 0`: LHS `Suspend` evaluates once during `unsafeRunAsync` and `0` times per `fn(x)` call.
+4. `z3:suspend_both_eval_once_on_run` (`unsat`) — proved for all `K >= 0`: `Suspend`+`Suspend` evaluates each thunk once during `unsafeRunAsync` and `0` times per `fn(x)` call.
+5. `z3:map_rhs_evals_once_on_run` (`unsat`) — proved for all `K >= 0`: RHS `Map` evaluates once during `unsafeRunAsync` and `0` times per `fn(x)` call.
+6. `z3:apply_rhs_evals_once_on_run` (`unsat`) — proved for all `K >= 0`: RHS `Apply` evaluates once during `unsafeRunAsync` and `0` times per `fn(x)` call.
+7. `z3:map_apply_lhs_evals_once_on_run` (`unsat`) — proved for all `K >= 0`: LHS `Map`/`Apply` evaluates once during `unsafeRunAsync` and `0` times per `fn(x)` call.
+8. `z3:throw_rhs_skips_lhs_thunk` (`unsat`) — proved for all `K >= 0`: RHS `Throw` short-circuits with `0` LHS thunk executions.
+9. `real_compose_suspend_matrix` — all 9 `Suspend` compose combinations evaluated thunks once during `unsafeRunAsync` and `0` times across 3 `fn(x)` calls.
+10. `real_compose_map_and_apply_matrix` — all 14 `Map`/`Apply` compose combinations evaluated effects once during `unsafeRunAsync` and `0` times across 3 `fn(x)` calls.
+11. `real_compose_infix_and_throw` — `<<<`, `>>>`, and `Throw` short-circuiting match exact staging and error semantics.
 
 ### Telling a Real Bug from a Modeling Error
 

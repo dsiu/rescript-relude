@@ -260,3 +260,21 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** Intentional user-approved v12 uncurried signature change from flat `(..., eToA, a) => option<E.t>` to staged `(..., eToA) => a => option<E.t>` (restoring upstream curried partial-application semantics, consistent with PR #8).
 - **Formal verification:** `node verification/bounded-enum-inverse-map-staging/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-bounded-enum-inverse-map-staging/SKILL.md`).
 - **Regression tests:** `__tests__/extensions/Relude_Extensions_Enum_test.res` (updated staged calls `inverseMap*` without `...` placeholders, plus `inverseMap* stages lookup construction once per handle`).
+
+---
+
+### 15. `Relude_IO.compose` (`<<<` / `andThen` / `>>>`): Eagerly evaluate composed IO thunks once during `unsafeRunAsync` (v12-port bug fix)
+
+- **PR / Commits:** `fix/io-compose-staging` (`7d60e79`)
+- **Affected functions:**
+  - `Relude_IO.compose`, `Relude_IO.andThen`, `Relude_IO.\"<<<"`, `Relude_IO.\">>>"`, and internal specializations `composePure`, `composeSuspend`, `composeSuspendIO`, `composeAsync`, `composeMap`, `composeApply`, `composeFlatMap` ([src/Relude_IO.res](src/Relude_IO.res))
+- **Initial v12 port behavior (diverging from upstream `relude/src/Relude_IO.re:503-765`):**
+  - Partial application of the 3-arg uncurried `Relude_Function.Infix.\">>"` (`\">>"(aToB, getBToC(), ...)`) compiled to `extra => $great$great(aToB, getBToC(), extra)`, deferring `getBToC()` and `r0ToBToC(r0)` out of `unsafeRunAsync` into every call of the returned pure function `'a => 'c`.
+  - `composeSuspend` and `composeMap` also wrapped `getAToB()` / `r0ToAToB(r0)` inside `x => getAToB()(x)` / `x => r0ToAToB(r0)(x)`, and `composeApply` deferred `r0ToAToB(r0)` inside `\">>"(r0ToAToB(r0), bToC, _)`.
+  - Consequently, running `IO.compose(IO.suspend(...), IO.suspend(...))` via `unsafeRunAsync` left both effect counters at `0`, then incremented both counters on every invocation of the returned pure function `fn(x)`.
+- **New behavior in this port (restores upstream eager-on-run semantics):**
+  - Every `compose*` branch binds `let aToB = ...` / `let bToC = ...` during `unsafeRunAsync` before returning the pure closure `x => bToC(aToB(x))`.
+  - Reached `Suspend`, `Map`, and `Apply` thunks execute exactly once during `unsafeRunAsync` and `0` times across subsequent invocations of `fn(x)`, while RHS `Throw` continues to short-circuit with `0` LHS thunk evaluations.
+- **Public signature impact:** None. Exported names, types, and `.res.mjs` exports are unchanged.
+- **Formal verification:** `node verification/io-compose-staging/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node 23-case runtime matrix; skill `.claude/skills/verify-io-compose-staging/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_IO_test.res` (`IO compose > thunk staging regressions`, 3 tests covering `Suspend`/`Suspend`, `Map`/`Apply`, `Pure`/`SuspendIO`/`Async`, and `>>>`).
