@@ -260,3 +260,18 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** Intentional user-approved v12 uncurried signature change from flat `(..., eToA, a) => option<E.t>` to staged `(..., eToA) => a => option<E.t>` (restoring upstream curried partial-application semantics, consistent with PR #8).
 - **Formal verification:** `node verification/bounded-enum-inverse-map-staging/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-bounded-enum-inverse-map-staging/SKILL.md`).
 - **Regression tests:** `__tests__/extensions/Relude_Extensions_Enum_test.res` (updated staged calls `inverseMap*` without `...` placeholders, plus `inverseMap* stages lookup construction once per handle`).
+
+---
+
+### 15. `Relude_Ordering.BoundedEnum.toEnum`: Return `None` for out-of-range ints (upstream bug fix)
+
+- **PR / Commits:** `fix/ordering-to-enum-bijection` (`6bbbde6`)
+- **Affected function:**
+  - `Relude_Ordering.BoundedEnum.toEnum` ([src/Relude_Ordering.res](src/Relude_Ordering.res))
+- **Upstream & initial port behavior (verified against upstream `relude/src/Relude_Ordering.re:112-118`):**
+  - `BoundedEnum.toEnum` was defined as `i => Some(fromInt(i))`, which mapped every `i < 0` to `Some(#less_than)` and every `i > 0` to `Some(#greater_than)` and never returned `None`. This violated the `BOUNDED_ENUM` partial-bijection invariant (`toEnum(i) == Some(x) <=> fromEnum(x) == i` and `|{i | toEnum(i) != None}| == cardinality == 3`).
+- **New behavior in this port:**
+  - `BoundedEnum.toEnum` matches exhaustively on `{-1, 0, 1}` (`-1 => Some(#less_than)`, `0 => Some(#equal_to)`, `1 => Some(#greater_than)`, `_ => None`), satisfying the `BOUNDED_ENUM` partial-bijection, injectivity, cardinality, and order-preservation laws while keeping `Ordering.fromInt` clamping semantics unchanged.
+- **Public signature impact:** None. Exported `BoundedEnum: Relude_Interface.BOUNDED_ENUM with type t = t` module signature (`toEnum: int => option<t>`) and `fromInt: int => t` are unchanged.
+- **Formal verification:** `node verification/ordering-to-enum-bijection/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-ordering-to-enum-bijection/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Ordering_test.res` (`Ordering` `fromInt`/`toInt` and `Ordering BoundedEnum` `cardinality`, `fromEnum`, `toEnum`, and `toEnum(fromEnum(x))` round-trip).
