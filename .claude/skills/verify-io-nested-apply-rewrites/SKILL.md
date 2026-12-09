@@ -12,16 +12,16 @@ description: "Formally verify Relude_IO (src/Relude_IO.res) nested Apply AST-rew
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `af9fba9` (`docs: save prioritized formal verification audit candidates in PROGRESS.md` — pre-fix baseline)
+- **Sync commit:** `c330d6c` (`fix(io): preserve Apply parallelism and error precedence in nested IO combinators`)
 - **Covered source file and functions:**
   - `src/Relude_IO.res` (compiled to `src/Relude_IO.res.mjs`):
-    - `composeSuspendIO` (`src/Relude_IO.res:583-628`)
-    - `composeAsync` (`src/Relude_IO.res:633-727`)
-    - `composeApply` (`src/Relude_IO.res:742-753`)
-    - `catchErrorMap`, `catchErrorFlatMap` (`src/Relude_IO.res:839-910`)
-    - `flipMap`, `flipFlatMap` (`src/Relude_IO.res:1065-1112`)
-    - `summonErrorMap`, `summonErrorFlatMap` (`src/Relude_IO.res:1131-1185`)
-    - `unsummonErrorMap`, `unsummonErrorApply`, `unsummonErrorFlatMap` (`src/Relude_IO.res:1212-1271`)
+    - `composeSuspendIO` (`src/Relude_IO.res:583-625`)
+    - `composeAsync` (`src/Relude_IO.res:630-735`)
+    - `composeApply` (`src/Relude_IO.res:750-756`)
+    - `catchErrorMap`, `catchErrorFlatMap` (`src/Relude_IO.res:842-933`)
+    - `flipMap`, `flipFlatMap` (`src/Relude_IO.res:1088-1158`)
+    - `summonErrorMap`, `summonErrorFlatMap` (`src/Relude_IO.res:1177-1251`)
+    - `unsummonErrorMap`, `unsummonErrorApply`, `unsummonErrorFlatMap` (`src/Relude_IO.res:1278-1378`)
 - **Verification artifacts:**
   - `verification/io-nested-apply-rewrites/model.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_LIA`) semantic-equivalence and parallelism model
   - `verification/io-nested-apply-rewrites/verify.mjs` — Standalone Node ESM runner (zero npm dependencies; runs code-to-model sync, 5 Z3 checks, and 5 real-code checks on compiled `src/Relude_IO.res.mjs`)
@@ -31,7 +31,7 @@ description: "Formally verify Relude_IO (src/Relude_IO.res) nested Apply AST-rew
 Run:
 
 ```bash
-git diff af9fba9 -- src/Relude_IO.res
+git diff c330d6c -- src/Relude_IO.res
 ```
 
 If the diff touches any of the covered functions above, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -50,27 +50,27 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node`. Runtime is under 1 second.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Pre-Fix Baseline at `af9fba9` (1 PASS, 10 FAIL)
+### Baseline at sync commit `c330d6c` (11 PASS, 0 FAIL)
 
-- `code_to_model_sync` — `[PASS]` (confirms `src/Relude_IO.res` and `src/Relude_IO.res.mjs` match the pre-fix modeled AST rewriters).
-- `z3:map_apply_error_precedence` — `[FAIL]` (`sat` counterexample: `*Map` via `composeApply` returns left error and skips right branch).
-- `z3:flatmap_apply_parallelism_and_error` — `[FAIL]` (`sat` counterexample: `*FlatMap` serializes `Apply` and skips `ioFn` when `ioArg` fails).
-- `z3:unsummon_apply_and_flatmap_parallelism` — `[FAIL]` (`sat` counterexample: `unsummonErrorApply`/`unsummonErrorFlatMap` does not launch `ioArg` until `ioFn` completes).
-- `z3:compose_throw_observational_equivalence` — `[FAIL]` (`sat` counterexample: `composeSuspendIO`/`composeAsync` on `Throw(e2)` skips `ioAToB` and returns `e2` instead of `e1`).
-- `z3:compose_apply_rhs_and_lhs_parallelism` — `[FAIL]` (`sat` counterexample: `composeApply` and `composeSuspendIO`/`composeAsync` on `Apply` rewrite `Apply` into left-biased sequential `flatMap`).
-- `real_map_nested_apply_error_precedence` — `[FAIL]` on pre-fix `Relude_IO.res.mjs`.
-- `real_flatmap_apply_parallelism_and_effects` — `[FAIL]` on pre-fix `Relude_IO.res.mjs`.
-- `real_unsummon_apply_and_flatmap_parallelism` — `[FAIL]` on pre-fix `Relude_IO.res.mjs`.
-- `real_compose_throw_observational_equivalence` — `[FAIL]` on pre-fix `Relude_IO.res.mjs`.
-- `real_compose_apply_lhs_and_rhs_parallelism` — `[FAIL]` on pre-fix `Relude_IO.res.mjs`.
+**All 11 checks must stay `[PASS]` — any failure is a regression:**
+1. `code_to_model_sync` — confirms `src/Relude_IO.res` and `src/Relude_IO.res.mjs` match the modeled `unsafeRunAsyncPar2` + `Relude_Result.apply` delegation and `Apply`/left-to-right `Throw` preservation in `compose`.
+2. `z3:map_apply_error_precedence` (`unsat`) — proves `*Map` on nested `Apply` preserves `Relude_Result.apply` right-hand error precedence and executes both branches.
+3. `z3:flatmap_apply_parallelism_and_error` (`unsat`) — proves `*FlatMap` on `Apply` preserves parallel execution of both branches and `Relude_Result.apply` error precedence.
+4. `z3:unsummon_apply_and_flatmap_parallelism` (`unsat`) — proves `unsummonErrorApply`/`unsummonErrorMap`/`unsummonErrorFlatMap` launch both branches concurrently via `unsafeRunAsyncPar2`.
+5. `z3:compose_throw_observational_equivalence` (`unsat`) — proves `compose(Throw(e2), ioAToB)` runs `ioAToB` first for `SuspendIO`/`Async`, matching `Throw`/`Map`/`FlatMap`.
+6. `z3:compose_apply_rhs_and_lhs_parallelism` (`unsat`) — proves `composeApply`, `composeSuspendIO(_, Apply)`, and `composeAsync(_, Apply)` preserve `Apply` parallelism and right-hand error precedence.
+7. `real_map_nested_apply_error_precedence` — verifies `catchError`, `flip`, and `summonError` on `Map(_, Apply(Apply(Throw("e1"), Throw("e2")), Pure(1)))` on compiled `src/Relude_IO.res.mjs`.
+8. `real_flatmap_apply_parallelism_and_effects` — verifies side-effect execution (`ran=1`) and concurrent async launch under `catchError`, `flip`, and `summonError` on `FlatMap(_, Apply)`.
+9. `real_unsummon_apply_and_flatmap_parallelism` — verifies concurrent async launch and `Ok(42)` result for `unsummonError` on `Apply`, `Map(_, Apply)`, and `FlatMap(_, Apply)`.
+10. `real_compose_throw_observational_equivalence` — verifies `compose(Throw("e2"), ioAToB)` consistently observes `Error("e1")` and runs `SuspendIO`/`Async` across all 6 failing constructors.
+11. `real_compose_apply_lhs_and_rhs_parallelism` — verifies LHS `composeApply` and RHS `composeSuspendIO`/`composeAsync` on `Apply` run both branches and preserve right-hand error `"e2"`.
 
 ## Step 4: Update Verification and Move the Sync Commit
 
-After fixing `src/Relude_IO.res`:
-1. Update `verification/io-nested-apply-rewrites/model.smt2` to reflect the fixed `unsafeRunAsyncPar2` / `Apply`-preserving implementations.
-2. Update `code_to_model_sync` in `verification/io-nested-apply-rewrites/verify.mjs` to assert the fixed structure.
-3. Run `yarn build && node verification/io-nested-apply-rewrites/verify.mjs` and confirm all 11/11 checks `[PASS]`.
-4. Update the sync commit hash in `SKILL.md`, `model.smt2`, and `verify.mjs` to the fix commit SHA.
+When an intended change modifies covered functions in `src/Relude_IO.res`:
+1. Update `verification/io-nested-apply-rewrites/model.smt2` and `code_to_model_sync` in `verify.mjs` to match the new code.
+2. Run `yarn build && node verification/io-nested-apply-rewrites/verify.mjs` and confirm all 11 checks pass.
+3. Update the sync commit hash in `SKILL.md`, `model.smt2`, and `verify.mjs`.
 
 ## Scope, Bounds, and Assumptions
 

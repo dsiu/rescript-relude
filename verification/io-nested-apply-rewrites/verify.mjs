@@ -2,7 +2,7 @@
 /**
  * Formal verification suite for Relude_IO nested Apply AST-rewriting & compose semantics.
  *
- * Sync commit: af9fba9 (docs: save prioritized formal verification audit candidates in PROGRESS.md — pre-fix baseline)
+ * Sync commit: c330d6c (fix(io): preserve Apply parallelism and error precedence in nested IO combinators)
  * Covers: src/Relude_IO.res (compiled to src/Relude_IO.res.mjs)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled Relude_IO.res.mjs).
@@ -72,7 +72,7 @@ function runSyncOrAsync(io) {
 }
 
 // ============================================================================
-// 1. Code-to-model sync check (pre-fix baseline)
+// 1. Code-to-model sync check
 // ============================================================================
 console.log("=== 1. Code-to-Model Sync Check ===");
 {
@@ -126,42 +126,47 @@ console.log("=== 1. Code-to-Model Sync Check ===");
   const compApply = extractResFn("composeApply");
 
   const compApplyMjs = extractMjsFn("composeApply");
+  const unsummonApplyMjs = extractMjsFn("unsummonErrorApply");
 
-  if (!catchMap || !catchMap.includes('">>>"(ioR1ToR0, pure(r0ToA))')) {
-    syncIssues.push("catchErrorMap (.res) no longer matches pre-fix `>>>` rewrite");
+  for (const [name, body] of [
+    ["catchErrorMap", catchMap],
+    ["flipMap", flipMap],
+    ["summonErrorMap", summonMap],
+    ["unsummonErrorMap", unsummonMap],
+    ["catchErrorFlatMap", catchFlatMap],
+    ["flipFlatMap", flipFlatMap],
+    ["summonErrorFlatMap", summonFlatMap],
+    ["unsummonErrorApply", unsummonApply],
+    ["unsummonErrorFlatMap", unsummonFlatMap],
+  ]) {
+    if (!body || !body.includes("unsafeRunAsyncPar2") || !body.includes("Relude_Result.apply")) {
+      syncIssues.push(`${name} (.res) missing unsafeRunAsyncPar2 + Relude_Result.apply delegation`);
+    }
   }
-  if (!flipMap || !flipMap.includes('">>>"(ioR1ToR0, pure(r0ToA))')) {
-    syncIssues.push("flipMap (.res) no longer matches pre-fix `>>>` rewrite");
+  if (!unsummonApplyMjs || !unsummonApplyMjs.includes("unsafeRunAsyncPar2")) {
+    syncIssues.push("compiled unsummonErrorApply (.res.mjs) missing unsafeRunAsyncPar2 delegation");
   }
-  if (!summonMap || !summonMap.includes('">>>"(ioR1ToR0, pure(r0ToA))')) {
-    syncIssues.push("summonErrorMap (.res) no longer matches pre-fix `>>>` rewrite");
+  if (
+    !compSuspIO ||
+    !compSuspIO.includes("getIOAToB()->flatMap(_ => t, _)") ||
+    !compSuspIO.includes("Apply(ioR0ToBToC, ioR0)->map")
+  ) {
+    syncIssues.push("composeSuspendIO (.res) no longer matches modeled Throw/Apply preservation");
   }
-  if (!unsummonMap || !unsummonMap.includes('">>>"(ioR1ToR0, pure(r0ToResultA))')) {
-    syncIssues.push("unsummonErrorMap (.res) no longer matches pre-fix `>>>` rewrite");
+  if (
+    !compAsync ||
+    !compAsync.includes("| Throw(e) =>") ||
+    !compAsync.includes("Apply(ioR0ToBToC, ioR0)")
+  ) {
+    syncIssues.push("composeAsync (.res) no longer matches modeled Throw/Apply preservation");
   }
-  if (!catchFlatMap || !catchFlatMap.includes("ioR1ToR0->flatMap")) {
-    syncIssues.push("catchErrorFlatMap (.res) no longer matches pre-fix sequential `flatMap` rewrite");
-  }
-  if (!flipFlatMap || !flipFlatMap.includes("ioR1ToR0->flatMap")) {
-    syncIssues.push("flipFlatMap (.res) no longer matches pre-fix sequential `flatMap` rewrite");
-  }
-  if (!summonFlatMap || !summonFlatMap.includes("ioR1ToR0->flatMap")) {
-    syncIssues.push("summonErrorFlatMap (.res) no longer matches pre-fix sequential `flatMap` rewrite");
-  }
-  if (!unsummonApply || !unsummonApply.includes("ioR0ToResultA")) {
-    syncIssues.push("unsummonErrorApply (.res) missing expected pre-fix body");
-  }
-  if (!unsummonFlatMap || !unsummonFlatMap.includes("ioR1ToR0")) {
-    syncIssues.push("unsummonErrorFlatMap (.res) missing expected pre-fix body");
-  }
-  if (!compSuspIO || !compSuspIO.includes("| Throw(_) as t => t")) {
-    syncIssues.push("composeSuspendIO (.res) no longer matches pre-fix `| Throw(_) as t => t`");
-  }
-  if (!compAsync || !compAsync.includes("| Throw(_) as t => t")) {
-    syncIssues.push("composeAsync (.res) no longer matches pre-fix `| Throw(_) as t => t`");
-  }
-  if (!compApply || !compApply.includes("ioR0ToAToB->flatMap") || !compApplyMjs) {
-    syncIssues.push("composeApply (.res/.res.mjs) no longer matches pre-fix sequential `flatMap`");
+  if (
+    !compApply ||
+    !compApply.includes("Apply(ioR0ToAToB, ioR0)->flatMap") ||
+    !compApplyMjs ||
+    !compApplyMjs.includes('TAG: "Apply"')
+  ) {
+    syncIssues.push("composeApply (.res/.res.mjs) no longer preserves Apply node");
   }
 
   record(
@@ -169,7 +174,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "src/Relude_IO.res and src/Relude_IO.res.mjs match pre-fix modeled AST rewriters"
+      ? "src/Relude_IO.res and src/Relude_IO.res.mjs match modeled unsafeRunAsyncPar2 & Apply-preserving implementations"
       : syncIssues.join("; ")
   );
 }
