@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_Timer.repeatTimes interval state machine
 ; Source:
-;   - src/Relude_Timer.res:28-51 (sync commit e60f03c)
-;     Compiled JS: src/Relude_Timer.res.mjs:19-45
+;   - src/Relude_Timer.res:28-48 (sync commit 945ada1)
+;     Compiled JS: src/Relude_Timer.res.mjs:20-45
 ;
 ; Run with: z3 -smt2 verification/timer-repeat-times/repeat_times.smt2
 ;
@@ -14,7 +14,7 @@
 (set-logic QF_LIA)
 
 ; ============================================================================
-; Relude_Timer.repeatTimes State Machine (src/Relude_Timer.res:28-51)
+; Relude_Timer.repeatTimes State Machine (src/Relude_Timer.res:28-48)
 ; ============================================================================
 ; Parameter:
 ;   times : Int (symbolic — negative, zero, or positive)
@@ -32,18 +32,15 @@
 ;   2 = tick_reenter_cancel : interval callback fires (if at > 0), f() re-entrantly calls cancel()
 ;   3 = cancel              : caller calls cancel()
 ;
-; Exact fixed implementation (src/Relude_Timer.res:28-51):
+; Exact fixed implementation (src/Relude_Timer.res:28-48):
 ;   switch times <= 0 {
 ;   | true => () => ()
 ;   | false =>
 ;     let timerId = ref(None)
-;     let cancel = () =>
-;       switch timerId.contents {
-;       | Some(id) =>
-;         clearInterval(id)
-;         timerId := None
-;       | None => ()
-;       }
+;     let cancel = () => {
+;       timerId.contents->(Relude_Option.forEach(x => clearInterval(x), _))
+;       timerId := None
+;     }
 ;     let callCount = ref(0)
 ;     timerId := Some(setInterval(() => {
 ;       callCount := callCount.contents + 1

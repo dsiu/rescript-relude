@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_Timer.repeatTimes interval state machine.
  *
- * Sync commit: e60f03c (fix(timer): fix repeatTimes non-positive times, throw safety, and cancel state)
+ * Sync commit: 945ada1 (refactor(timer): use Relude_Option.forEach in repeatTimes cancel)
  * Covers:
- *   - src/Relude_Timer.res:28-51 (compiled to src/Relude_Timer.res.mjs:19-45)
+ *   - src/Relude_Timer.res:28-48 (compiled to src/Relude_Timer.res.mjs:20-45)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs module).
  * Exit code: 0 if all checks pass, 1 if any check fails.
@@ -109,8 +109,8 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     if (!body.includes("switch times <= 0")) {
       syncIssues.push("repeatTimes (.res) missing `switch times <= 0` guard (update repeat_times.smt2!)");
     }
-    if (!body.includes("clearInterval(id)") || !body.includes("timerId := None")) {
-      syncIssues.push("repeatTimes (.res) cancel() must clearInterval(id) and reset timerId := None");
+    if (!body.includes("Relude_Option.forEach(x => clearInterval(x), _)") || !body.includes("timerId := None")) {
+      syncIssues.push("repeatTimes (.res) cancel() must clearInterval via Relude_Option.forEach and reset timerId := None");
     }
     const idxInc = body.indexOf("callCount := callCount.contents + 1");
     const idxCheck = body.indexOf("switch callCount.contents >= times");

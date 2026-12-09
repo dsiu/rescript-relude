@@ -15,10 +15,10 @@ description: "Formally verify Relude_Timer.repeatTimes (src/Relude_Timer.res) fo
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `e60f03c` (`fix(timer): fix repeatTimes non-positive times, throw safety, and cancel state`)
+- **Sync commit:** `945ada1` (`refactor(timer): use Relude_Option.forEach in repeatTimes cancel`)
 - **Covered source file and function:**
   - `src/Relude_Timer.res` (compiled to `src/Relude_Timer.res.mjs`):
-    - `repeatTimes` (`src/Relude_Timer.res:28-51`, compiled to `src/Relude_Timer.res.mjs:19-45`)
+    - `repeatTimes` (`src/Relude_Timer.res:28-48`, compiled to `src/Relude_Timer.res.mjs:20-45`)
 - **Verification artifacts:**
   - `verification/timer-repeat-times/repeat_times.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_LIA`) bounded model check of the `Relude_Timer.repeatTimes` state machine over symbolic `times` and `{tick_normal, tick_throw, tick_reenter_cancel, cancel}` traces
   - `verification/timer-repeat-times/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, Z3 model checks, and mocked-interval state-space exploration against compiled `src/Relude_Timer.res.mjs`)
@@ -28,7 +28,7 @@ description: "Formally verify Relude_Timer.repeatTimes (src/Relude_Timer.res) fo
 Run:
 
 ```bash
-git diff e60f03c -- src/Relude_Timer.res
+git diff 945ada1 -- src/Relude_Timer.res
 ```
 
 If the diff touches `repeatTimes`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -47,7 +47,7 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node`. Runtime is under 2 seconds
 
 The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any check fails.
 
-### Baseline at sync commit `e60f03c` (10 PASS, 0 FAIL)
+### Baseline at sync commit `945ada1` (10 PASS, 0 FAIL)
 
 **All 10 checks pass (10 PASS, 0 FAIL):**
 1. `code_to_model_sync` — confirms `src/Relude_Timer.{res,res.mjs}` matches the modeled `repeatTimes` state machine.

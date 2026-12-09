@@ -96,7 +96,7 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 
 ### 5. `Relude_Timer.repeatTimes`: Non-positive `times` guard, exception-safe counting/cleanup, and idempotent `cancel()`
 
-- **PR / Commits:** PR #5 (`e60f03c`)
+- **PR / Commits:** PR #5 (`e60f03c`, `945ada1`)
 - **Affected function:**
   - `Relude_Timer.repeatTimes` ([src/Relude_Timer.res](src/Relude_Timer.res))
 - **Upstream & initial port behavior (verified against upstream `src/Relude_Timer.re:30-51` and pre-fix `src/Relude_Timer.res.mjs`):**
@@ -105,7 +105,7 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
   - `cancel()` called `clearInterval` via `Relude_Option.forEach` without resetting `timerId := None`, causing repeated, post-completion, or re-entrant `cancel()` calls to invoke `clearInterval` redundantly on an already-cleared handle.
 - **New behavior in this port:**
   - `times <= 0` returns a no-op cancel function `() => ()` without calling `setInterval`.
-  - `cancel()` pattern-matches on `timerId.contents`, calls `clearInterval(id)`, and resets `timerId := None`.
+  - `cancel()` clears the interval via `Relude_Option.forEach` and resets `timerId := None`.
   - The interval callback increments `callCount` and checks `callCount.contents >= times` (calling `cancel()` when reached) *before* invoking `f()`, ensuring `f()` runs at most `max(0, times)` times and the interval is cleared even if `f()` throws or re-entrantly calls `cancel()`.
 - **Public signature impact:** None. Exported names and types (`delay`, `repeat`, `repeatTimes`) are unchanged.
 - **Formal verification:** `node verification/timer-repeat-times/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-timer-repeat-times/SKILL.md`).
