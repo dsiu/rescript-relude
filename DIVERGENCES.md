@@ -308,3 +308,19 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported module shapes, functor signatures, and `.res.mjs` exports are unchanged.
 - **Formal verification:** `node verification/sequence-zipper-traverse-order/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node; skill `.claude/skills/verify-sequence-zipper-traverse-order/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_ListZipper_test.res` (`traverse visits left in logical order for ListZipper and ArrayZipper`).
+
+---
+
+### 18. `Relude_String.replaceFirst`: Literal replacement without JS `$` pattern expansion (upstream bug fix)
+
+- **PR / Commits:** `fix/string-replace-first-literal` (`3f0f991`)
+- **Affected functions:**
+  - `Relude_String.replaceFirst` ([src/Relude_String.res](src/Relude_String.res))
+  - `Relude_String.removeFirst` (delegates to `replaceFirst(~search, ~replaceWith="", input)`)
+- **Upstream & initial port behavior (verified against `relude/src/Relude_String.re:693-695`):**
+  - `replaceFirst` delegated to `Js.String.replace` / `String.replace` (JS `String.prototype.replace`), which silently interprets `$` replacement patterns (`$&`, `$$`, `` $` ``, `$'`) in `replaceWith` (e.g., `replaceFirst(~search="b", ~replaceWith="$&", "abc")` returned `"abc"` instead of `"a$&c"`, `replaceWith="$$100"` returned `"a$100c"` instead of `"a$$100c"`, `replaceWith="$`"` returned `"aac"`, and `replaceWith="$'"` returned `"acc"`), disagreeing with `replaceEach` on single-match inputs.
+- **New behavior in this port:**
+  - Dispatches exhaustively on `switch indexOf(~search, input)`: returns `input` when `None`, and `slice(0, index, input) ++ replaceWith ++ sliceToEnd(index + length(search), input)` when `Some(index)`. All `$` patterns in `replaceWith` are preserved literally, `search == ""` prepends `replaceWith` literally (`replaceWith ++ input`), and `replaceFirst` agrees with `replaceEach` on all single-match inputs with non-empty `search`.
+- **Public signature impact:** None. Exported name and type (`let replaceFirst: (~search: string, ~replaceWith: string, string) => string`) are unchanged.
+- **Formal verification:** `node verification/string-replace-first-literal/verify.mjs` (12/12 checks, Z3 `QF_SLIA` + Node including 621-case single-match `replaceEach` agreement matrix; skill `.claude/skills/verify-string-replace-first-literal/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_String_test.res` (`replaceFirst treats JS $ replacement patterns literally` and `replaceFirst edge cases and agreement with replaceEach`).
