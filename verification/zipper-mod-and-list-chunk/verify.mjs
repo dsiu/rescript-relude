@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_SequenceZipper.moveToIndexWithMod and Relude_List_Base.chunk.
  *
- * Sync commit: 2db883c (docs: save formal verification and bug-fix progress after PR #5)
+ * Sync commit: b367e07 (fix(zipper,list): use Euclidean modulo in moveToIndexWithMod and guard size < 1 in List.chunk)
  * Covers:
- *   - src/Relude_SequenceZipper.res:644-647 (compiled to src/Relude_SequenceZipper.res.mjs:357-360)
+ *   - src/Relude_SequenceZipper.res:644-652 (compiled to src/Relude_SequenceZipper.res.mjs:357-362)
  *   - src/list/Relude_List_Base.res:558-562 (compiled to src/list/Relude_List_Base.res.mjs:505-517)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).
@@ -123,65 +123,65 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("Relude_Array_Base.chunk export is missing or not a function");
   }
 
-  // Check src/Relude_SequenceZipper.res against pre-fix model
+  // Check src/Relude_SequenceZipper.res against fixed Euclidean-modulo model
   const zipperResMatch = zipperRes.match(/let moveToIndexWithMod:[\s\S]*?\n  \}/);
   if (!zipperResMatch) {
     syncIssues.push("moveToIndexWithMod not found in src/Relude_SequenceZipper.res");
   } else {
     const body = zipperResMatch[0];
-    if (!body.includes("let modTarget = mod(target, length(z))")) {
-      syncIssues.push("moveToIndexWithMod (.res) no longer matches pre-fix `let modTarget = mod(target, length(z))` (update zipper_mod.smt2!)");
+    if (!body.includes("let len = length(z)")) {
+      syncIssues.push("moveToIndexWithMod (.res) missing `let len = length(z)` (update zipper_mod.smt2!)");
     }
-    if (body.includes("< 0")) {
-      syncIssues.push("moveToIndexWithMod (.res) now contains negative-remainder check (update zipper_mod.smt2!)");
+    if (!body.includes("let rem = mod(target, len)")) {
+      syncIssues.push("moveToIndexWithMod (.res) missing `let rem = mod(target, len)` (update zipper_mod.smt2!)");
+    }
+    if (!body.includes("switch rem < 0")) {
+      syncIssues.push("moveToIndexWithMod (.res) missing `switch rem < 0` (update zipper_mod.smt2!)");
+    }
+    if (!body.includes("rem + len")) {
+      syncIssues.push("moveToIndexWithMod (.res) missing `rem + len` (update zipper_mod.smt2!)");
     }
     if (!body.includes("moveToIndex(modTarget, z)->Relude_Option.getOrThrow")) {
       syncIssues.push("moveToIndexWithMod (.res) missing `moveToIndex(modTarget, z)->Relude_Option.getOrThrow`");
     }
   }
 
-  // Check src/Relude_SequenceZipper.res.mjs against pre-fix model
+  // Check src/Relude_SequenceZipper.res.mjs against fixed Euclidean-modulo model
   const zipperMjsMatch = zipperMjs.match(/let moveToIndexWithMod = [\s\S]*?\n  \};/);
   if (!zipperMjsMatch) {
     syncIssues.push("moveToIndexWithMod not found in src/Relude_SequenceZipper.res.mjs");
   } else {
     const body = zipperMjsMatch[0];
-    if (!body.includes("let modTarget = Primitive_int.mod_(target, length(z));")) {
-      syncIssues.push("moveToIndexWithMod (.res.mjs) no longer matches pre-fix `Primitive_int.mod_(target, length(z))`");
+    if (!body.includes("Primitive_int.mod_(target, len)")) {
+      syncIssues.push("moveToIndexWithMod (.res.mjs) missing `Primitive_int.mod_(target, len)`");
     }
-    if (body.includes("< 0")) {
-      syncIssues.push("moveToIndexWithMod (.res.mjs) now contains negative-remainder check (update zipper_mod.smt2!)");
+    if (!body.includes("rem < 0 ? rem + len | 0 : rem")) {
+      syncIssues.push("moveToIndexWithMod (.res.mjs) missing `rem < 0 ? rem + len | 0 : rem` (update zipper_mod.smt2!)");
     }
     if (!body.includes("return Relude_Option.getOrThrow(moveToIndex(modTarget, z));")) {
       syncIssues.push("moveToIndexWithMod (.res.mjs) missing `Relude_Option.getOrThrow(moveToIndex(modTarget, z))`");
     }
   }
 
-  // Check src/list/Relude_List_Base.res against pre-fix model
-  const chunkResMatch = listBaseRes.match(/let rec chunk:[\s\S]*?\n\}/);
+  // Check src/list/Relude_List_Base.res against fixed `size < 1` guarded model
+  const chunkResMatch = listBaseRes.match(/let rec chunk:[\s\S]*?\n  \}/);
   if (!chunkResMatch) {
     syncIssues.push("chunk not found in src/list/Relude_List_Base.res");
   } else {
     const body = chunkResMatch[0];
-    if (!body.includes("xs->Relude_List_Instances.length <= size")) {
-      syncIssues.push("chunk (.res) no longer matches pre-fix `xs->Relude_List_Instances.length <= size` (update list_chunk.smt2!)");
-    }
-    if (body.includes("size < 1") || body.includes("size <= 0")) {
-      syncIssues.push("chunk (.res) now contains non-positive size guard (update list_chunk.smt2!)");
+    if (!body.includes("switch size < 1 || xs->Relude_List_Instances.length <= size")) {
+      syncIssues.push("chunk (.res) missing `switch size < 1 || xs->Relude_List_Instances.length <= size` (update list_chunk.smt2!)");
     }
   }
 
-  // Check src/list/Relude_List_Base.res.mjs against pre-fix model
+  // Check src/list/Relude_List_Base.res.mjs against fixed `size < 1` guarded model
   const chunkMjsMatch = listBaseMjs.match(/function chunk\([\s\S]*?\n\}/);
   if (!chunkMjsMatch) {
     syncIssues.push("chunk not found in src/list/Relude_List_Base.res.mjs");
   } else {
     const body = chunkMjsMatch[0];
-    if (!body.includes("if (Relude_List_Instances.length(xs) <= size)")) {
-      syncIssues.push("chunk (.res.mjs) no longer matches pre-fix `Relude_List_Instances.length(xs) <= size`");
-    }
-    if (body.includes("size < 1") || body.includes("size <= 0")) {
-      syncIssues.push("chunk (.res.mjs) now contains non-positive size guard (update list_chunk.smt2!)");
+    if (!body.includes("if (size < 1 || Relude_List_Instances.length(xs) <= size)")) {
+      syncIssues.push("chunk (.res.mjs) missing `if (size < 1 || Relude_List_Instances.length(xs) <= size)` (update list_chunk.smt2!)");
     }
   }
 
@@ -190,7 +190,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "src/Relude_SequenceZipper.{res,res.mjs} and src/list/Relude_List_Base.{res,res.mjs} match modeled pre-fix implementations"
+      ? "src/Relude_SequenceZipper.{res,res.mjs} and src/list/Relude_List_Base.{res,res.mjs} match modeled implementations"
       : syncIssues.join("; ")
   );
 }
@@ -208,7 +208,7 @@ console.log("\n=== 2. Z3 SMT-LIB2 Model Checks ===");
 
   const counterexamples = {
     zipper_mod_in_bounds:
-      "sat — counterexample: target < 0 not divisible by len (e.g. target=-1, len=2) yields bvsrem(target, len) < 0, outside [0, len) so moveToIndex returns None and getOrThrow throws",
+      "sat — counterexample: target < 0 not divisible by len (e.g. target=-1, len=2) yields truncated rem(target, len) < 0, outside [0, len) so moveToIndex returns None and getOrThrow throws",
     zipper_mod_exact_euclidean_no_overflow:
       "sat — counterexample: negative target not divisible by len yields negative truncated remainder instead of Euclidean modulo in [0, len)",
     zipper_mod_non_negative_compat:
@@ -225,9 +225,9 @@ console.log("\n=== 2. Z3 SMT-LIB2 Model Checks ===");
     zipper_mod_in_bounds:
       "unsat (PROVED for all 32-bit signed target and len > 0: 0 <= modTarget < len)",
     zipper_mod_exact_euclidean_no_overflow:
-      "unsat (PROVED for all 32-bit signed target and len > 0: modTarget matches 64-bit Euclidean modulo without overflow)",
+      "unsat (PROVED for all 32-bit signed target and len >= 1: modTarget is the unique Euclidean modulo without 32-bit overflow)",
     zipper_mod_non_negative_compat:
-      "unsat (PROVED for all 32-bit signed target >= 0 and len > 0: modTarget == bvsrem(target, len))",
+      "unsat (PROVED for all 32-bit signed target >= 0 and len >= 1: modTarget == rem(target, len))",
     chunk_termination_measure:
       "unsat (PROVED for all n >= 0 and all size: non-base recursive call strictly decreases list length 0 <= drop_len < n)",
     chunk_non_positive_single_chunk:

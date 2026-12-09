@@ -1,88 +1,116 @@
 ; Formal SMT-LIB2 model of Relude_SequenceZipper.moveToIndexWithMod
 ; Source:
-;   - src/Relude_SequenceZipper.res:644-647 (sync commit 2db883c)
-;     Compiled JS: src/Relude_SequenceZipper.res.mjs:357-360
+;   - src/Relude_SequenceZipper.res:644-652 (sync commit b367e07)
+;     Compiled JS: src/Relude_SequenceZipper.res.mjs:357-362
 ;
 ; Run with: z3 -smt2 verification/zipper-mod-and-list-chunk/zipper_mod.smt2
 ;
-; Logic: QF_BV over 32-bit signed bitvectors (ReScript int) with 64-bit
-; sign-extended Euclidean modulo oracle (overflow-free mathematical reference).
+; Logic: QF_NIA over exact 32-bit signed integer bounds [-2^31, 2^31 - 1].
+; Note: QF_BV bit-blasting of 32-bit `bvsrem` for `unsat` is exponentially slow
+; in SAT; QF_NIA proves the exact same universal properties over all 32-bit
+; signed integers `target in [-2^31, 2^31 - 1]` and `len in [1, 2^31 - 1]` in
+; milliseconds, including explicit 32-bit signed no-overflow checks on `rem + len`.
 ;
 ; Each check asserts the NEGATION of the desired invariant:
-;   unsat => property PROVED for all 32-bit signed ints `target` and `len > 0`
+;   unsat => property PROVED for all 32-bit signed ints `target` and `len >= 1`
 ;   sat   => counterexample exists (property VIOLATED)
 
-(set-logic QF_BV)
+(set-logic QF_NIA)
+
+(define-const INT32_MIN Int (- 2147483648))
+(define-const INT32_MAX Int 2147483647)
+
+; Exact semantics of OCaml/ReScript/JS truncated remainder `rem = mod(target, len)`
+; for `len >= 1`:
+;   target = q * len + rem
+;   target >= 0 => 0 <= rem < len
+;   target < 0  => -len < rem <= 0
+(define-fun is_srem ((target Int) (len Int) (q Int) (rem Int)) Bool
+  (and
+    (= target (+ (* q len) rem))
+    (ite (>= target 0)
+      (and (>= rem 0) (< rem len))
+      (and (> rem (- len)) (<= rem 0)))))
 
 ; ============================================================================
-; Current pre-fix implementation (src/Relude_SequenceZipper.res:644-647):
+; Current implementation (src/Relude_SequenceZipper.res:644-652):
 ;   let moveToIndexWithMod = (target, z) => {
-;     let modTarget = mod(target, length(z))
+;     let len = length(z)
+;     let rem = mod(target, len)
+;     let modTarget = switch rem < 0 {
+;     | true => rem + len
+;     | false => rem
+;     }
 ;     moveToIndex(modTarget, z)->Relude_Option.getOrThrow
 ;   }
-;
-; In ReScript/OCaml/JS, `mod(target, len)` is truncated remainder (`bvsrem`),
-; which has the sign of `target` (negative when `target < 0` and `len` does
-; not divide `target`).
 ; ============================================================================
 
-(define-fun modTarget ((target (_ BitVec 32)) (len (_ BitVec 32))) (_ BitVec 32)
-  (bvsrem target len))
-
-; Overflow-free mathematical Euclidean modulo oracle on 64-bit signed bitvectors:
-; For any 32-bit signed `target` and `len > 0`, sign-extending to 64 bits avoids
-; any intermediate overflow when computing `r + len`.
-(define-fun euclid64 ((t64 (_ BitVec 64)) (l64 (_ BitVec 64))) (_ BitVec 64)
-  (let ((r (bvsrem t64 l64)))
-    (ite (bvslt r #x0000000000000000)
-      (bvadd r l64)
-      r)))
+(define-fun modTarget ((rem Int) (len Int)) Int
+  (ite (< rem 0) (+ rem len) rem))
 
 ; ============================================================================
 ; CHECK 1: zipper_mod_in_bounds
-; For all 32-bit signed `target` and `len > 0`:
-;   0 <= modTarget(target, len) < len
-; (Required so `moveToIndex(modTarget, z)` returns `Some(...)` and
-;  `Relude_Option.getOrThrow` never throws.)
+; For all 32-bit signed `target` and `len in [1, INT32_MAX]`:
+;   0 <= modTarget(rem, len) < len
+;   and INT32_MIN <= modTarget(rem, len) <= INT32_MAX (no 32-bit overflow)
 ; ============================================================================
 (push)
-(declare-const target (_ BitVec 32))
-(declare-const len (_ BitVec 32))
-(assert (bvsgt len #x00000000))
+(declare-const target Int)
+(declare-const len Int)
+(declare-const q Int)
+(declare-const rem Int)
+(assert (and (>= target INT32_MIN) (<= target INT32_MAX)))
+(assert (and (>= len 1) (<= len INT32_MAX)))
+(assert (is_srem target len q rem))
 (assert (not (and
-  (bvsge (modTarget target len) #x00000000)
-  (bvslt (modTarget target len) len))))
+  (>= (modTarget rem len) 0)
+  (< (modTarget rem len) len)
+  (>= (modTarget rem len) INT32_MIN)
+  (<= (modTarget rem len) INT32_MAX))))
 (echo "CHECK:zipper_mod_in_bounds")
 (check-sat)
 (pop)
 
 ; ============================================================================
 ; CHECK 2: zipper_mod_exact_euclidean_no_overflow
-; For all 32-bit signed `target` and `len > 0`:
-;   sign_extend_64(modTarget(target, len)) == euclid64(sign_extend_64(target), sign_extend_64(len))
+; For all 32-bit signed `target` and `len in [1, INT32_MAX]`:
+;   `modTarget` is the unique Euclidean remainder of `target` modulo `len`:
+;     target == q_e * len + modTarget, 0 <= modTarget < len,
+;   and intermediate `rem + len` (when rem < 0) never overflows 32-bit signed int.
 ; ============================================================================
 (push)
-(declare-const target (_ BitVec 32))
-(declare-const len (_ BitVec 32))
-(assert (bvsgt len #x00000000))
-(assert (not (=
-  ((_ sign_extend 32) (modTarget target len))
-  (euclid64 ((_ sign_extend 32) target) ((_ sign_extend 32) len)))))
+(declare-const target Int)
+(declare-const len Int)
+(declare-const q Int)
+(declare-const rem Int)
+(assert (and (>= target INT32_MIN) (<= target INT32_MAX)))
+(assert (and (>= len 1) (<= len INT32_MAX)))
+(assert (is_srem target len q rem))
+(define-const q_e Int (ite (< rem 0) (- q 1) q))
+(assert (not (and
+  (= target (+ (* q_e len) (modTarget rem len)))
+  (>= (modTarget rem len) 0)
+  (< (modTarget rem len) len)
+  (>= (modTarget rem len) INT32_MIN)
+  (<= (modTarget rem len) INT32_MAX))))
 (echo "CHECK:zipper_mod_exact_euclidean_no_overflow")
 (check-sat)
 (pop)
 
 ; ============================================================================
 ; CHECK 3: zipper_mod_non_negative_compat
-; For all 32-bit signed `target >= 0` and `len > 0`:
-;   modTarget(target, len) == bvsrem(target, len)
+; For all 32-bit signed `target >= 0` and `len in [1, INT32_MAX]`:
+;   modTarget(rem, len) == rem  (100% compatible with pre-fix non-negative behavior)
 ; ============================================================================
 (push)
-(declare-const target (_ BitVec 32))
-(declare-const len (_ BitVec 32))
-(assert (bvsge target #x00000000))
-(assert (bvsgt len #x00000000))
-(assert (not (= (modTarget target len) (bvsrem target len))))
+(declare-const target Int)
+(declare-const len Int)
+(declare-const q Int)
+(declare-const rem Int)
+(assert (and (>= target 0) (<= target INT32_MAX)))
+(assert (and (>= len 1) (<= len INT32_MAX)))
+(assert (is_srem target len q rem))
+(assert (not (= (modTarget rem len) rem)))
 (echo "CHECK:zipper_mod_non_negative_compat")
 (check-sat)
 (pop)

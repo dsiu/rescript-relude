@@ -1,6 +1,6 @@
 ---
 name: verify-zipper-mod-and-list-chunk
-description: "Formally verify Relude_SequenceZipper.moveToIndexWithMod (src/Relude_SequenceZipper.res) for Euclidean modulo index wrapping without 32-bit overflow, and Relude_List_Base.chunk (src/list/Relude_List_Base.res) for termination and Array.chunk parity on non-positive chunk sizes, using Z3 SMT-LIB2 (QF_BV and QF_LIA) and compiled JS checks. Use whenever modifying src/Relude_SequenceZipper.res or src/list/Relude_List_Base.res."
+description: "Formally verify Relude_SequenceZipper.moveToIndexWithMod (src/Relude_SequenceZipper.res) for Euclidean modulo index wrapping without 32-bit overflow, and Relude_List_Base.chunk (src/list/Relude_List_Base.res) for termination and Array.chunk parity on non-positive chunk sizes, using Z3 SMT-LIB2 (QF_NIA and QF_LIA) and compiled JS checks. Use whenever modifying src/Relude_SequenceZipper.res or src/list/Relude_List_Base.res."
 ---
 
 # Verify `Relude_SequenceZipper.moveToIndexWithMod` and `Relude_List_Base.chunk`
@@ -8,7 +8,7 @@ description: "Formally verify Relude_SequenceZipper.moveToIndexWithMod (src/Relu
 ## Property & Harm
 
 - **Properties:**
-  1. **Zipper modulo index wrapping (`Relude_SequenceZipper.moveToIndexWithMod`):** For every 32-bit signed integer `target` and every non-empty zipper of length `len > 0`, the computed index `modTarget` must satisfy `0 <= modTarget < len` and equal the exact mathematical Euclidean modulo `target mod len` without 32-bit signed overflow, while preserving non-negative compatibility (`modTarget == bvsrem(target, len)` for `target >= 0`).
+  1. **Zipper modulo index wrapping (`Relude_SequenceZipper.moveToIndexWithMod`):** For every 32-bit signed integer `target` and every non-empty zipper of length `len > 0`, the computed index `modTarget` must satisfy `0 <= modTarget < len` and equal the exact mathematical Euclidean modulo `target mod len` without 32-bit signed overflow, while preserving non-negative compatibility (`modTarget == rem(target, len)` for `target >= 0`).
   2. **List chunking termination and parity (`Relude_List_Base.chunk`):** For every list of length `n >= 0` and every `size: int`:
      - Any non-base recursive call must strictly decrease list length (`0 <= drop_len(size, n) < n`), guaranteeing termination.
      - For `size <= 0`, `chunk(size, xs)` must hit the base case immediately and return `list{xs}`, matching `Relude_Array_Base.chunk`.
@@ -19,14 +19,14 @@ description: "Formally verify Relude_SequenceZipper.moveToIndexWithMod (src/Relu
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `2db883c` (`docs: save formal verification and bug-fix progress after PR #5`)
+- **Sync commit:** `b367e07` (`fix(zipper,list): use Euclidean modulo in moveToIndexWithMod and guard size < 1 in List.chunk`)
 - **Covered source files and functions:**
   - `src/Relude_SequenceZipper.res` (compiled to `src/Relude_SequenceZipper.res.mjs`):
-    - `moveToIndexWithMod` (`src/Relude_SequenceZipper.res:644-647`, compiled to `src/Relude_SequenceZipper.res.mjs:357-360`)
+    - `moveToIndexWithMod` (`src/Relude_SequenceZipper.res:644-652`, compiled to `src/Relude_SequenceZipper.res.mjs:357-362`)
   - `src/list/Relude_List_Base.res` (compiled to `src/list/Relude_List_Base.res.mjs`):
     - `chunk` (`src/list/Relude_List_Base.res:558-562`, compiled to `src/list/Relude_List_Base.res.mjs:505-517`)
 - **Verification artifacts:**
-  - `verification/zipper-mod-and-list-chunk/zipper_mod.smt2` — Z3 SMT-LIB2 (`QF_BV`) bitvector model checking `moveToIndexWithMod` against a 64-bit sign-extended Euclidean modulo oracle across all 32-bit signed `target` and `len > 0`
+  - `verification/zipper-mod-and-list-chunk/zipper_mod.smt2` — Z3 SMT-LIB2 (`QF_NIA`) model checking `moveToIndexWithMod` over exact 32-bit signed integer bounds `[-2^31, 2^31 - 1]` for `[0, len)` bounds, exact Euclidean modulo equivalence, and 32-bit signed no-overflow
   - `verification/zipper-mod-and-list-chunk/list_chunk.smt2` — Z3 SMT-LIB2 (`QF_LIA`) model checking `Relude_List_Base.chunk` termination measure, non-positive base case, and positive step invariants
   - `verification/zipper-mod-and-list-chunk/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, Z3 model checks, and real-code checks against compiled `Relude_ListZipper.res.mjs`, `Relude_ArrayZipper.res.mjs`, `Relude_List_Base.res.mjs`, and `Relude_Array_Base.res.mjs`)
 
@@ -35,7 +35,7 @@ description: "Formally verify Relude_SequenceZipper.moveToIndexWithMod (src/Relu
 Run:
 
 ```bash
-git diff 2db883c -- src/Relude_SequenceZipper.res src/list/Relude_List_Base.res
+git diff b367e07 -- src/Relude_SequenceZipper.res src/list/Relude_List_Base.res
 ```
 
 If the diff touches `moveToIndexWithMod` or `chunk`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -54,22 +54,20 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node`. Runtime is under 2 seconds
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Pre-fix baseline at sync commit `2db883c` (5 PASS, 6 FAIL)
+### Baseline at sync commit `b367e07` (11 PASS, 0 FAIL)
 
-**Passing checks (5):**
-1. `code_to_model_sync` — confirms `src/Relude_SequenceZipper.{res,res.mjs}` and `src/list/Relude_List_Base.{res,res.mjs}` match the modeled pre-fix implementations.
-2. `z3:zipper_mod_non_negative_compat` (`unsat`) — proved for all 32-bit signed `target >= 0` and `len > 0`: `modTarget == bvsrem(target, len)`.
-3. `z3:chunk_positive_step_invariants` (`unsat`) — proved for all `n >= 0`, `size >= 1`, `n > size`: `take_len == size`, `drop_len == n - size >= 1`, `take_len + drop_len == n`.
-4. `real_zipper_mod_non_negative` — `ListZipper` and `ArrayZipper` `moveToIndexWithMod` on non-negative targets `0..20` across lengths `1..7` move to exact focus and preserve the sequence.
-5. `real_list_chunk_positive` — `Relude_List_Base.chunk` for positive sizes `{1, 2, 3, 4, 5, 10}` across lengths `0..16` preserves flatten, chunk size bounds, and `Relude_Array_Base.chunk` parity.
-
-**Failing checks (6 — known pre-fix bugs):**
-1. `z3:zipper_mod_in_bounds` (`sat`) — negative `target` not divisible by `len` produces negative `modTarget`, outside `[0, len)`.
-2. `z3:zipper_mod_exact_euclidean_no_overflow` (`sat`) — negative `target` not divisible by `len` produces negative truncated remainder instead of Euclidean modulo.
-3. `z3:chunk_termination_measure` (`sat`) — `size <= 0` and `n >= 1` bypasses `n <= size` and recurses with `drop_len(size, n) == n` (non-decreasing).
-4. `z3:chunk_non_positive_single_chunk` (`sat`) — `size <= 0` and `n >= 1` does not hit `base_case(size, n)`.
-5. `real_zipper_mod_negative_and_extremes` — negative targets (including `-1` and `-2147483648`) throw from `Relude_Option.getOrThrow`.
-6. `real_list_chunk_non_positive` — non-positive sizes (`0, -1, -2, -100, -2147483648`) on non-empty lists throw `RangeError: Maximum call stack size exceeded`.
+**Passing checks (11):**
+1. `code_to_model_sync` — confirms `src/Relude_SequenceZipper.{res,res.mjs}` and `src/list/Relude_List_Base.{res,res.mjs}` match the modeled implementations.
+2. `z3:zipper_mod_in_bounds` (`unsat`) — proved for all 32-bit signed `target` and `len > 0`: `0 <= modTarget < len`.
+3. `z3:zipper_mod_exact_euclidean_no_overflow` (`unsat`) — proved for all 32-bit signed `target` and `len >= 1`: `modTarget` is the unique Euclidean modulo without 32-bit overflow.
+4. `z3:zipper_mod_non_negative_compat` (`unsat`) — proved for all 32-bit signed `target >= 0` and `len >= 1`: `modTarget == rem(target, len)`.
+5. `z3:chunk_termination_measure` (`unsat`) — proved for all `n >= 0` and all `size`: non-base recursive call strictly decreases list length (`0 <= drop_len < n`).
+6. `z3:chunk_non_positive_single_chunk` (`unsat`) — proved for all `n >= 0` and `size <= 0`: `base_case` holds immediately, returning `list{xs}`.
+7. `z3:chunk_positive_step_invariants` (`unsat`) — proved for all `n >= 0`, `size >= 1`, `n > size`: `take_len == size`, `drop_len == n - size >= 1`, `take_len + drop_len == n`.
+8. `real_zipper_mod_non_negative` — `ListZipper` and `ArrayZipper` `moveToIndexWithMod` on non-negative targets `0..20` across lengths `1..7` move to exact focus and preserve the sequence.
+9. `real_zipper_mod_negative_and_extremes` — `ListZipper` and `ArrayZipper` `moveToIndexWithMod` on negative and extreme 32-bit targets (including `-1` and `-2147483648`) across lengths `1..7` move to Euclidean focus without throwing.
+10. `real_list_chunk_positive` — `Relude_List_Base.chunk` for positive sizes `{1, 2, 3, 4, 5, 10}` across lengths `0..16` preserves flatten, chunk size bounds, and `Relude_Array_Base.chunk` parity.
+11. `real_list_chunk_non_positive` — `Relude_List_Base.chunk` for non-positive sizes `{0, -1, -2, -100, -2147483648}` across lengths `0..5` terminates and matches `Relude_Array_Base.chunk` (`list{xs}`).
 
 ### Telling a Real Bug from a Modeling Error
 
@@ -88,7 +86,7 @@ When an intended change modifies `src/Relude_SequenceZipper.res` or `src/list/Re
 ## Scope, Bounds, and Assumptions
 
 - **Verified:**
-  - Z3 `QF_BV` exhaustive bitvector proofs over all 32-bit signed integers `target` and `len > 0` for `Relude_SequenceZipper.moveToIndexWithMod`.
+  - Z3 `QF_NIA` universal proofs over all 32-bit signed integers `target in [-2^31, 2^31 - 1]` and `len in [1, 2^31 - 1]` for `Relude_SequenceZipper.moveToIndexWithMod`.
   - Z3 `QF_LIA` proofs over all symbolic list lengths `n >= 0` and `size: Int` for `Relude_List_Base.chunk`.
   - Real-code checks against compiled `Relude_ListZipper.res.mjs`, `Relude_ArrayZipper.res.mjs`, `Relude_List_Base.res.mjs`, and `Relude_Array_Base.res.mjs`.
 - **Assumptions:**

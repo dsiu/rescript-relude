@@ -1,6 +1,6 @@
 ; Formal SMT-LIB2 model of Relude_List_Base.chunk recursion and termination
 ; Source:
-;   - src/list/Relude_List_Base.res:558-562 (sync commit 2db883c)
+;   - src/list/Relude_List_Base.res:558-562 (sync commit b367e07)
 ;     Compiled JS: src/list/Relude_List_Base.res.mjs:505-517
 ;
 ; Run with: z3 -smt2 verification/zipper-mod-and-list-chunk/list_chunk.smt2
@@ -14,23 +14,19 @@
 (set-logic QF_LIA)
 
 ; ============================================================================
-; Current pre-fix implementation (src/list/Relude_List_Base.res:558-562):
-;   let rec chunk = (size, xs) => {
-;     xs->Relude_List_Instances.length <= size
-;       ? list{xs}
-;       : list{xs->take(size, _), ...xs->(drop(size, _))->chunk(size, _)}
-;   }
+; Current implementation (src/list/Relude_List_Base.res:558-562):
+;   let rec chunk: 'a. (int, list<'a>) => list<list<'a>> = (size, xs) =>
+;     switch size < 1 || xs->Relude_List_Instances.length <= size {
+;     | true => list{xs}
+;     | false => list{xs->take(size, _), ...xs->(drop(size, _))->chunk(size, _)}
+;     }
 ;
-; Note: Missing `size < 1` guard (present in Relude_Array_Base.chunk).
-; For `size <= 0`:
-;   - `take(size, xs)` returns `list{}` (length 0)
-;   - `drop(size, xs)` returns `xs` unchanged (length n)
-; When `n > 0` and `size <= 0`, `n <= size` is false, so `chunk(size, xs)`
-; recurses infinitely on `drop(size, xs) == xs` until stack overflow.
+; Guards `size < 1` (matching Relude_Array_Base.chunk) so non-positive chunk
+; sizes hit the base case immediately and return `list{xs}` without recursing.
 ; ============================================================================
 
 (define-fun base_case ((size Int) (n Int)) Bool
-  (<= n size))
+  (or (< size 1) (<= n size)))
 
 (define-fun take_len ((size Int) (n Int)) Int
   (ite (<= size 0) 0 (ite (>= size n) n size)))

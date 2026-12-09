@@ -110,3 +110,21 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names and types (`delay`, `repeat`, `repeatTimes`) are unchanged.
 - **Formal verification:** `node verification/timer-repeat-times/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-timer-repeat-times/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_Timer_test.res` (3 tests: non-positive `times`, throwing callback bounds/cleanup, and manual/re-entrant `cancel()`).
+
+---
+
+### 6. `Relude_SequenceZipper.moveToIndexWithMod` and `Relude_List_Base.chunk`: Euclidean modulo for negative targets and non-positive chunk size guard
+
+- **PR / Commits:** PR #6 (`b367e07`)
+- **Affected functions:**
+  - `Relude_SequenceZipper.WithSequence.moveToIndexWithMod` ([src/Relude_SequenceZipper.res](src/Relude_SequenceZipper.res), inherited by `Relude_ListZipper` and `Relude_ArrayZipper`)
+  - `Relude_List_Base.chunk` ([src/list/Relude_List_Base.res](src/list/Relude_List_Base.res), re-exported as `Relude_List.chunk` / `Relude.List.chunk`)
+- **Upstream & initial port behavior (verified at runtime against upstream `Relude_SequenceZipper.bs.js` and `Relude_List_Base.bs.js`):**
+  - `moveToIndexWithMod` used truncated `mod` (`Caml_int32.mod_`), so negative targets not divisible by `length(z)` (e.g., `-1`, `-5`) remained negative, causing `moveToIndex` to return `None` and `Relude_Option.getOrThrow` to throw `Not_found` (upstream) / `TypeError` (v12 port) despite returning `t<'a>`.
+  - `List.chunk` lacked the `size < 1` guard present in `Relude_Array_Base.chunk`, causing infinite recursion (`RangeError: Maximum call stack size exceeded`) on `size <= 0` for non-empty lists and `size < 0` for `list{}`.
+- **New behavior in this port:**
+  - `moveToIndexWithMod` computes overflow-free Euclidean modulo (`let len = length(z); let rem = mod(target, len); switch rem < 0 { | true => rem + len | false => rem }`), keeping `modTarget` in `[0, len)` for all 32-bit signed `int` targets (including negative values and `Int.bottom`) while preserving identical behavior for all non-negative targets.
+  - `List.chunk` guards `size < 1 || xs->Relude_List_Instances.length <= size` (using exhaustive `switch`), returning `list{xs}` for `size <= 0` — matching `Relude_Array_Base.chunk` and guaranteeing termination.
+- **Public signature impact:** None. Exported names and types are unchanged.
+- **Formal verification:** `node verification/zipper-mod-and-list-chunk/verify.mjs` (11/11 checks, Z3 `QF_NIA` + `QF_LIA` + Node; skill `.claude/skills/verify-zipper-mod-and-list-chunk/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_ListZipper_test.res` (`moveToIndexWithMod negative indices`, covering `ListZipper` and `ArrayZipper`) and `__tests__/Relude_List_test.res` (`chunk non-positive size`).
