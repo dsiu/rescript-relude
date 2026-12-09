@@ -1,7 +1,7 @@
 # Formal Verification & Bug-Fix Progress
 
 **Last updated:** 2026-12-09
-**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PR #5 merge `fc9aadb`)
+**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PR #6 merge `e4e6a0f`)
 **Original Relude reference repo:** `/Users/dsiu/code/playground/relude`
 
 ---
@@ -33,10 +33,11 @@ Follow this exact workflow for every fix in subsequent sessions:
 - **Code style:** Prefer idiomatic functional ReScript v12 (`switch` over `if`/`else`, `Stdlib.Ordering`, tail recursion / `List.reverse` over repeated `List.concat`) when performance is not negatively impacted.
 - **IEEE-754 edge cases (PR #4):** Confirmed standard across mainstream languages — `round(v)` returning `-0.0` for `v ∈ (-0.5, 0)` matches IEEE-754 / JS / C / Rust / OCaml / Go; `fractionalPart(±Infinity)` returning `NaN` matches Rust `f64::fract`, Go `math.Modf`, and IEEE-754 `∞ - ∞ = NaN`.
 - **Upstream style fidelity (PR #5):** Prefer keeping original Relude idioms (e.g., `Relude_Option.forEach` in `Relude_Timer.repeatTimes` `cancel()`) when behavior is identical and performance impact is negligible.
+- **Z3 division/remainder proofs (PR #6):** Bit-blasting 32-bit `bvsrem` in `QF_BV` for `unsat` is exponentially slow in SAT; use `QF_NIA` with exact 32-bit signed integer bounds `[-2^31, 2^31 - 1]` and explicit 32-bit signed no-overflow assertions to prove universal remainder/modulo properties in milliseconds.
 
 ---
 
-## Completed Fixes (5 PRs Merged, 55/55 Verification Checks Passing)
+## Completed Fixes (6 PRs Merged, 66/66 Verification Checks Passing)
 
 | PR | Merge Commit | Module / Scope | Upstream? | Formal Verification Suite | Checks |
 |---|---|---|---|---|---|
@@ -45,27 +46,18 @@ Follow this exact workflow for every fix in subsequent sessions:
 | [#3](https://github.com/dsiu/rescript-relude/pull/3) | `f8f485f` | `Relude_Throttle` & `Relude_Debounce`: timer state coherence, `cancel()`, thrown callbacks, re-entrancy | Yes | `verification/throttle-debounce-state/verify.mjs` | 10/10 PASS |
 | [#4](https://github.com/dsiu/rescript-relude/pull/4) | `39ea972` | `Relude_Float`: `bottom` (`-.Float.Constants.maxValue`), `fractionalPart` (no 32-bit truncation), `round` (`Math.round`) | Yes | `verification/float-rounding-bounds/verify.mjs` | 9/9 PASS |
 | [#5](https://github.com/dsiu/rescript-relude/pull/5) | `fc9aadb` | `Relude_Timer.repeatTimes`: `times <= 0` no-op guard, count/cancel before `f()` (throw & re-entrancy safety), idempotent `cancel()` (`timerId := None`) | Yes | `verification/timer-repeat-times/verify.mjs` | 10/10 PASS |
+| [#6](https://github.com/dsiu/rescript-relude/pull/6) | `e4e6a0f` | `Relude_SequenceZipper.moveToIndexWithMod` (Euclidean modulo without 32-bit overflow) & `Relude_List_Base.chunk` (`size < 1` guard matching `Array.chunk`) | Yes | `verification/zipper-mod-and-list-chunk/verify.mjs` | 11/11 PASS |
 
-Current baseline on `rescript-v12` (`fc9aadb`):
+Current baseline on `rescript-v12` (`e4e6a0f`):
 - **Build:** 192/192 modules compiled, 0 warnings.
-- **Jest:** 47/47 suites passed (2401 passed, 9 skipped, 2410 total).
-- **Formal verifiers:** 55/55 checks passed across 5 suites.
+- **Jest:** 47/47 suites passed (2403 passed, 9 skipped, 2412 total).
+- **Formal verifiers:** 66/66 checks passed across 6 suites.
 
 ---
 
 ## Remaining Candidate Fixes (Prioritized)
 
-### 1. Recommended Next: `Relude_SequenceZipper.moveToIndexWithMod` & `Relude_List_Base.chunk`
-- **Locations:**
-  - `src/Relude_SequenceZipper.res:644-647` (upstream: `relude/src/Relude_SequenceZipper.re:668-672`)
-  - `src/list/Relude_List_Base.res:558-562` (upstream: `relude/src/list/Relude_List_Base.re:595-598`)
-- **Origin:** Both are upstream bugs. **Zero signature change.**
-- **Bugs:**
-  1. `moveToIndexWithMod`: uses truncated `%` (`mod`), so negative indices (e.g., `-1`) stay negative and throw via `Relude_Option.getOrThrow` despite returning `t<'a>` (affects both `ListZipper` and `ArrayZipper`).
-  2. `List.chunk`: missing `size < 1` guard (unlike `Relude_Array_Base.chunk:815-823`), causing stack overflow on `size <= 0` for non-empty lists (and `size < 0` on `list{}`).
-- **Formal verification fit:** High — Z3 `QF_BV` proof over all 32-bit signed ints for Euclidean modulo (`0 <= modTarget < len`, no overflow) + Z3 termination proof and Node partition invariants for `chunk`.
-
-### 2. `Relude_IO.debounce` & `Relude_IO.throttle`
+### 1. Recommended Next: `Relude_IO.debounce` & `Relude_IO.throttle`
 - **Location:** `src/Relude_IO.res:1330-1409` (upstream: `relude/src/Relude_IO.re:1508-1586`)
 - **Origin:** Primary bugs are **v12-port-specific**; `immediate=true` lock-up is **upstream**.
 - **Bugs:**
@@ -79,4 +71,4 @@ Current baseline on `rescript-v12` (`fc9aadb`):
 ## How to Resume in a New Session
 
 Start a new session with:
-> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then continue with fix #1 (`Relude_SequenceZipper.moveToIndexWithMod` & `Relude_List_Base.chunk`) following the established multi-agent workflow.
+> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then review the signature decision for `Relude_IO.debounce` & `Relude_IO.throttle` (or scan for additional upstream/port bugs) following the established multi-agent workflow.
