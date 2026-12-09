@@ -1,13 +1,15 @@
 ; Formal SMT-LIB2 model for Relude_Ordering.BoundedEnum.toEnum / fromEnum partial bijection.
 ;
-; Sync commit: af9fba9 (docs: save prioritized formal verification audit candidates in PROGRESS.md)
-; Covers: src/Relude_Ordering.res:114-120
-;         (compiled to src/Relude_Ordering.res.mjs:116-130)
+; Sync commit: 6bbbde6 (fix(ordering): return None for out-of-range ints in BoundedEnum.toEnum)
+; Covers: src/Relude_Ordering.res:114-126
+;         (compiled to src/Relude_Ordering.res.mjs:116-139)
 ;
-; Baseline (pre-fix): BoundedEnum.toEnum = i => Some(fromInt(i))
-;   - Always returns Some(_), never None.
-;   - Maps every i < 0 to Some(#less_than) and every i > 0 to Some(#greater_than).
-;   - Violates BOUNDED_ENUM partial-bijection invariant:
+; Post-fix: BoundedEnum.toEnum matches exhaustively on {-1, 0, 1} and returns None otherwise:
+;   - -1 => Some(#less_than)
+;   -  0 => Some(#equal_to)
+;   -  1 => Some(#greater_than)
+;   -  _ => None
+;   Satisfies BOUNDED_ENUM partial-bijection invariant:
 ;       toEnum(i) == Some(x) <=> fromEnum(x) == i
 ;       |{i | toEnum(i) != None}| == cardinality (3)
 
@@ -52,12 +54,18 @@
   (ite (= i 0) ORD_EQ
        ORD_GT)))
 
-; Pre-fix BoundedEnum.toEnum: i => Some(fromInt(i))
+; Post-fix BoundedEnum.toEnum:
+;   -1 => Some(#less_than)
+;    0 => Some(#equal_to)
+;    1 => Some(#greater_than)
+;    _ => None
 (define-fun to_enum_is_some ((i Int)) Bool
-  true)
+  (or (= i (- 1)) (= i 0) (= i 1)))
 
 (define-fun to_enum_val ((i Int)) Int
-  (from_int i))
+  (ite (= i (- 1)) ORD_LT
+  (ite (= i 0) ORD_EQ
+       ORD_GT)))
 
 ; ---------------------------------------------------------------------------
 ; CHECK 1: roundtrip_from_to

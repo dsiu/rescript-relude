@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_Ordering.BoundedEnum.toEnum partial bijection.
  *
- * Sync commit: af9fba9 (docs: save prioritized formal verification audit candidates in PROGRESS.md)
- * Covers: src/Relude_Ordering.res:114-120
- *         (compiled to src/Relude_Ordering.res.mjs:116-130)
+ * Sync commit: 6bbbde6 (fix(ordering): return None for out-of-range ints in BoundedEnum.toEnum)
+ * Covers: src/Relude_Ordering.res:114-126
+ *         (compiled to src/Relude_Ordering.res.mjs:116-139)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled Relude_Ordering.res.mjs).
  * Exit code: 0 if all checks pass, 1 if any check fails (including known baseline findings).
@@ -63,8 +63,20 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     if (!resMod.includes("let fromEnum = toInt")) {
       syncIssues.push("BoundedEnum (.res) missing `let fromEnum = toInt`");
     }
-    if (!resMod.includes("let toEnum = i => Some(fromInt(i))")) {
-      syncIssues.push("BoundedEnum (.res) does not match baseline `let toEnum = i => Some(fromInt(i))`");
+    if (!resMod.includes("switch i")) {
+      syncIssues.push("BoundedEnum (.res) missing `switch i` in toEnum");
+    }
+    if (!resMod.includes("| -1 => Some(#less_than)")) {
+      syncIssues.push("BoundedEnum (.res) missing `| -1 => Some(#less_than)`");
+    }
+    if (!resMod.includes("| 0 => Some(#equal_to)")) {
+      syncIssues.push("BoundedEnum (.res) missing `| 0 => Some(#equal_to)`");
+    }
+    if (!resMod.includes("| 1 => Some(#greater_than)")) {
+      syncIssues.push("BoundedEnum (.res) missing `| 1 => Some(#greater_than)`");
+    }
+    if (!resMod.includes("| _ => None")) {
+      syncIssues.push("BoundedEnum (.res) missing `| _ => None`");
     }
   }
 
@@ -73,8 +85,20 @@ console.log("=== 1. Code-to-Model Sync Check ===");
   if (!mjsFn) {
     syncIssues.push("function toEnum not found in src/Relude_Ordering.res.mjs");
   } else {
-    if (!mjsFn.includes("return fromInt(i);")) {
-      syncIssues.push("compiled toEnum (.res.mjs) does not match baseline `return fromInt(i);`");
+    if (!mjsFn.includes("switch (i)")) {
+      syncIssues.push("compiled toEnum (.res.mjs) missing `switch (i)`");
+    }
+    if (!mjsFn.includes('case -1 :\n      return "less_than";')) {
+      syncIssues.push('compiled toEnum (.res.mjs) missing `case -1 : return "less_than";`');
+    }
+    if (!mjsFn.includes('case 0 :\n      return "equal_to";')) {
+      syncIssues.push('compiled toEnum (.res.mjs) missing `case 0 : return "equal_to";`');
+    }
+    if (!mjsFn.includes('case 1 :\n      return "greater_than";')) {
+      syncIssues.push('compiled toEnum (.res.mjs) missing `case 1 : return "greater_than";`');
+    }
+    if (!mjsFn.includes("default:\n      return;")) {
+      syncIssues.push("compiled toEnum (.res.mjs) missing `default: return;`");
     }
   }
 
@@ -83,7 +107,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "src/Relude_Ordering.res and .res.mjs match modeled baseline BoundedEnum.toEnum structure"
+      ? "src/Relude_Ordering.res and .res.mjs match modeled BoundedEnum.toEnum structure"
       : syncIssues.join("; ")
   );
 }

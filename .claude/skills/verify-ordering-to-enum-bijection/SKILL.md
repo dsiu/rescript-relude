@@ -16,10 +16,10 @@ description: "Formally verify Relude_Ordering.BoundedEnum.toEnum and fromEnum (s
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `af9fba9` (`docs: save prioritized formal verification audit candidates in PROGRESS.md`)
+- **Sync commit:** `6bbbde6` (`fix(ordering): return None for out-of-range ints in BoundedEnum.toEnum`)
 - **Covered source file and module:**
   - `src/Relude_Ordering.res` (compiled to `src/Relude_Ordering.res.mjs`):
-    - `BoundedEnum` (`src/Relude_Ordering.res:114-120`, compiled to `src/Relude_Ordering.res.mjs:116-130`)
+    - `BoundedEnum` (`src/Relude_Ordering.res:114-126`, compiled to `src/Relude_Ordering.res.mjs:116-139`)
     - `fromInt` (`src/Relude_Ordering.res:18-23`, compiled to `src/Relude_Ordering.res.mjs:9-17`)
 - **Verification artifacts:**
   - `verification/ordering-to-enum-bijection/model.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_LIA`) model of `BoundedEnum.toEnum`, `BoundedEnum.fromEnum`, and `BoundedEnum.cardinality` over all 32-bit signed integers
@@ -30,7 +30,7 @@ description: "Formally verify Relude_Ordering.BoundedEnum.toEnum and fromEnum (s
 Run:
 
 ```bash
-git diff af9fba9 -- src/Relude_Ordering.res
+git diff 6bbbde6 -- src/Relude_Ordering.res
 ```
 
 If the diff touches `BoundedEnum`, `toInt`, or `fromInt`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -49,10 +49,19 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node` (tested with Node 26). Runt
 
 The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any check fails.
 
-### Baseline at sync commit `af9fba9` (4 PASS, 6 FAIL — pre-fix red baseline)
+### Baseline at sync commit `6bbbde6` (10 PASS, 0 FAIL)
 
-- **Passing (4):** `code_to_model_sync`, `z3:roundtrip_from_to`, `real_roundtrip_from_to`, `real_fromInt_preserved`.
-- **Failing (6):** `z3:roundtrip_to_from`, `z3:exact_domain_bounds`, `z3:injectivity_and_cardinality`, `z3:order_preservation`, `real_roundtrip_to_from`, `real_exact_domain_and_cardinality` — all due to `toEnum = i => Some(fromInt(i))` returning `Some(_)` for out-of-range integers.
+**All 10 checks must report `[PASS]`:**
+1. `code_to_model_sync` — confirms `src/Relude_Ordering.res` and `src/Relude_Ordering.res.mjs` match the modeled exhaustive `switch` for `BoundedEnum.toEnum`, `fromEnum = toInt`, and `cardinality = 3`.
+2. `z3:roundtrip_from_to` (`unsat`) — proved `toEnum(fromEnum(x)) == Some(x)` for all `x: Ordering.t`.
+3. `z3:roundtrip_to_from` (`unsat`) — proved `toEnum(i) == Some(x) => fromEnum(x) == i` for all 32-bit signed `int` `i`.
+4. `z3:exact_domain_bounds` (`unsat`) — proved `toEnum(i) != None <=> i in {-1, 0, 1}` for all 32-bit signed `int` `i`.
+5. `z3:injectivity_and_cardinality` (`unsat`) — proved `toEnum` is injective on its domain and `|{i | toEnum(i) != None}| == cardinality == 3`.
+6. `z3:order_preservation` (`unsat`) — proved `i < j <=> toEnum(i) < toEnum(j)` on the defined domain.
+7. `real_roundtrip_from_to` — all 3 `Ordering.t` values round-trip via `toEnum(fromEnum(x)) == Some(x)`.
+8. `real_roundtrip_to_from` — all 2,007 tested ints (`[-1000..1000]` + 32-bit extremes) satisfy `toEnum(i) == Some(x) => fromEnum(x) == i`.
+9. `real_exact_domain_and_cardinality` — exact domain `{-1, 0, 1}` (`definedCount == cardinality == 3`) across all 2,007 tested ints.
+10. `real_fromInt_preserved` — `Ordering.fromInt` clamping semantics (`< 0`, `0`, `> 0`) remain unchanged.
 
 ### Telling a Real Bug from a Modeling Error
 
