@@ -1845,6 +1845,199 @@ describe("IO compose", () => {
       },
     )
   })
+
+  describe("thunk staging regressions", () => {
+    testAsync(
+      "compose(Suspend, Suspend) evaluates thunks once during unsafeRunAsync and not on fn calls",
+      onDone => {
+        let countA = ref(0)
+        let countB = ref(0)
+        let ioAToB = IO.suspend(
+          () => {
+            countA := countA.contents + 1
+            x => x + 1
+          },
+        )
+        let ioBToC = IO.suspend(
+          () => {
+            countB := countB.contents + 1
+            y => y * 2
+          },
+        )
+
+        IO.compose(ioBToC, ioAToB)->IO.unsafeRunAsync(
+          x =>
+            switch x {
+            | Ok(fn) =>
+              let afterRun = (countA.contents, countB.contents)
+              let r1 = fn(10)
+              let r2 = fn(20)
+              let afterCalls = (countA.contents, countB.contents)
+              expect((afterRun, r1, r2, afterCalls))->toEqual(((1, 1), 22, 42, (1, 1)))->onDone
+            | Error(_) => onDone(fail("fail"))
+            },
+          _,
+        )
+      },
+    )
+
+    testAsync(
+      "compose evaluates Map and Apply mappers once during unsafeRunAsync and not on fn calls",
+      onDone => {
+        let mapA = ref(0)
+        let mapB = ref(0)
+        let applyA = ref(0)
+        let applyB = ref(0)
+        let ioMapA = IO.map(
+          n => {
+            mapA := mapA.contents + 1
+            x => x + n
+          },
+          IO.pure(1),
+        )
+        let ioMapB = IO.map(
+          n => {
+            mapB := mapB.contents + 1
+            y => y * n
+          },
+          IO.pure(2),
+        )
+        let ioApplyA = IO.apply(
+          IO.pure(
+            n => {
+              applyA := applyA.contents + 1
+              x => x + n
+            },
+          ),
+          IO.pure(1),
+        )
+        let ioApplyB = IO.apply(
+          IO.pure(
+            n => {
+              applyB := applyB.contents + 1
+              y => y * n
+            },
+          ),
+          IO.pure(2),
+        )
+
+        let mapResult = ref(((-1, -1), -1, -1, (-1, -1)))
+        IO.compose(ioMapB, ioMapA)->IO.unsafeRunAsync(
+          x =>
+            switch x {
+            | Ok(fn) =>
+              let afterRun = (mapA.contents, mapB.contents)
+              let r1 = fn(10)
+              let r2 = fn(20)
+              let afterCalls = (mapA.contents, mapB.contents)
+              mapResult := (afterRun, r1, r2, afterCalls)
+            | Error(_) => ()
+            },
+          _,
+        )
+
+        IO.compose(ioApplyB, ioApplyA)->IO.unsafeRunAsync(
+          x =>
+            switch x {
+            | Ok(fn) =>
+              let afterRun = (applyA.contents, applyB.contents)
+              let r1 = fn(10)
+              let r2 = fn(20)
+              let afterCalls = (applyA.contents, applyB.contents)
+              expect((mapResult.contents, (afterRun, r1, r2, afterCalls)))
+              ->toEqual((((1, 1), 22, 42, (1, 1)), ((1, 1), 22, 42, (1, 1))))
+              ->onDone
+            | Error(_) => onDone(fail("fail"))
+            },
+          _,
+        )
+      },
+    )
+
+    testAsync(
+      "compose with Pure/SuspendIO/Async and <<< / >>> evaluates Suspend thunks once on run",
+      onDone => {
+        let c1 = ref(0)
+        let c2 = ref(0)
+        let c3 = ref(0)
+        let c4 = ref(0)
+
+        let runCheck = (io, c) => {
+          let res = ref((-1, -1, -1, -1))
+          io->IO.unsafeRunAsync(
+            x =>
+              switch x {
+              | Ok(fn) =>
+                let afterRun = c.contents
+                let r1 = fn(10)
+                let r2 = fn(20)
+                let afterCalls = c.contents
+                res := (afterRun, r1, r2, afterCalls)
+              | Error(_) => ()
+              },
+            _,
+          )
+          res.contents
+        }
+
+        let resPureSuspend = runCheck(
+          IO.compose(
+            IO.suspend(
+              () => {
+                c1 := c1.contents + 1
+                y => y * 2
+              },
+            ),
+            IO.pure(x => x + 1),
+          ),
+          c1,
+        )
+        let resSuspendIOSuspend = runCheck(
+          IO.compose(
+            IO.suspend(
+              () => {
+                c2 := c2.contents + 1
+                y => y * 2
+              },
+            ),
+            IO.suspendIO(() => IO.pure(x => x + 1)),
+          ),
+          c2,
+        )
+        let resAsyncSuspend = runCheck(
+          IO.compose(
+            IO.suspend(
+              () => {
+                c3 := c3.contents + 1
+                y => y * 2
+              },
+            ),
+            IO.async(cb => cb(Ok(x => x + 1))),
+          ),
+          c3,
+        )
+        let resAndThen = runCheck(
+          {
+            open! IO
+            \">>>"(
+              IO.suspend(
+                () => {
+                  c4 := c4.contents + 1
+                  x => x + 1
+                },
+              ),
+              IO.pure(y => y * 2),
+            )
+          },
+          c4,
+        )
+
+        expect((resPureSuspend, resSuspendIOSuspend, resAsyncSuspend, resAndThen))
+        ->toEqual(((1, 22, 42, 1), (1, 22, 42, 1), (1, 22, 42, 1), (1, 22, 42, 1)))
+        ->onDone
+      },
+    )
+  })
 })
 
 describe("IO mapError", () => {
