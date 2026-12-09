@@ -134,6 +134,27 @@ describe("String", () => {
     expect(Str.replaceFirst(~search="b", ~replaceWith="xyz", "abcde"))->toEqual("axyzcde")
   )
 
+  test("replaceFirst treats JS $ replacement patterns literally", () =>
+    expect((
+      Str.replaceFirst(~search="b", ~replaceWith="$&", "abc"),
+      Str.replaceFirst(~search="b", ~replaceWith="$$100", "abc"),
+      Str.replaceFirst(~search="b", ~replaceWith="$`", "abc"),
+      Str.replaceFirst(~search="b", ~replaceWith="$'", "abc"),
+      Str.replaceFirst(~search="in", ~replaceWith="$$ $& $` $'", "the rain in spain"),
+    ))->toEqual(("a$&c", "a$$100c", "a$`c", "a$'c", "the ra$$ $& $` $' in spain"))
+  )
+
+  test("replaceFirst edge cases and agreement with replaceEach", () =>
+    expect((
+      Str.replaceFirst(~search="z", ~replaceWith="$$100", "abc"),
+      Str.replaceFirst(~search="", ~replaceWith="$$100", "abc"),
+      Str.replaceFirst(~search="", ~replaceWith="$&", ""),
+      Str.replaceFirst(~search="b", ~replaceWith="$$", "abcb"),
+      Str.replaceFirst(~search="b", ~replaceWith="$$100", "abc") ==
+        Str.replaceEach(~search="b", ~replaceWith="$$100", "abc"),
+    ))->toEqual(("abc", "$$100abc", "$&", "a$$cb", true))
+  )
+
   test("replaceEach", () =>
     expect(Str.replaceEach(~search="b", ~replaceWith="xyz", "abcdeb"))->toEqual("axyzcdexyz")
   )
