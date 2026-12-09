@@ -180,7 +180,53 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 
 ---
 
-### 10. `Relude_SequenceZipper` and `Relude_TreeZipper`: `move*TimesWithClamp` no-op on non-positive `times` (upstream bug fix)
+### 10. `Relude_Option_Base.getOrThrow`: Throw on `None` and unbox nested `Some` via `Option.getOrThrow` (v12-port bug fix)
+
+- **PR / Commits:** `fix/option-get-or-throw` (`15cf4c8`)
+- **Affected function:**
+  - `Relude_Option_Base.getOrThrow` ([src/option/Relude_Option_Base.res](src/option/Relude_Option_Base.res), re-exported as `Relude_Option.getOrThrow` / `Relude.Option.getOrThrow`)
+- **Initial v12 port behavior (diverging from upstream `relude/src/option/Relude_Option_Base.re:119`):**
+  - Line 121 called `Option.getUnsafe(o)` (`%identity`, compiling to `function getOrThrow(o) { return o; }`) instead of a throwing unwrap (upstream used `Belt.Option.getExn`). On `None`, it silently returned `undefined` instead of throwing — breaking ReScript type soundness — and on nested `option<option<'a>>` values such as `Some(None)`, it skipped `Primitive_option.valFromOption` and leaked the internal boxed sentinel `{ BS_PRIVATE_NESTED_SOME_NONE: 0 }`.
+- **New behavior in this port (restores upstream throwing unwrap semantics):**
+  - Calls ReScript v12 stdlib `Option.getOrThrow(o)` (compiling to `Stdlib_Option.getOrThrow(o, undefined)`), which throws `Panic` (`Option.getOrThrow called for None value`) on `None` and properly unboxes `Some(v)` via `Primitive_option.valFromOption` (including nested `Some(None)` and `Some(Some(v))`).
+- **Public signature impact:** None (`'a. option<'a> => 'a`). Exported names and types are unchanged.
+- **Formal verification:** `node verification/option-get-or-throw/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-option-get-or-throw/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Option_test.res` (`getOrThrow extracts value when option is Some`, `getOrThrow unboxes nested option`, `getOrThrow throws when option is None`).
+
+---
+
+### 11. `Relude_NonEmpty.WithSequence.mkString` (and `showBy` / `show`): Omit trailing delimiter for empty tail (upstream bug fix)
+
+- **PR / Commits:** `fix/nonempty-mkstring` (`ed2268a`)
+- **Affected functions:**
+  - `Relude_NonEmpty.WithSequence.mkString` ([src/Relude_NonEmpty.res](src/Relude_NonEmpty.res), inherited by `Relude_NonEmpty.List` and `Relude_NonEmpty.Array`)
+  - `Relude_NonEmpty.WithSequence.showBy` / `show` / `Show.show` (delegates to `mkString`)
+- **Upstream & initial port behavior (verified against `relude/src/Relude_NonEmpty.re:231-235`):**
+  - `mkString` unconditionally computed `y ++ delim ++ TailSequence.mkString(delim, ys)` even when `ys` was empty, producing a trailing delimiter on singleton `NonEmpty` values (e.g., `NonEmpty.List.mkString(",", NonEmpty.List.one("a"))` returned `"a,"` and `showBy`/`show` returned `"[!a, !]"`).
+- **New behavior in this port:**
+  - Dispatches exhaustively on `switch TailSequence.isEmpty(ys)`: returns `y` when `ys` is empty, and `y ++ delim ++ TailSequence.mkString(delim, ys)` when `ys` is non-empty. Checking `TailSequence.isEmpty(ys)` (rather than `tailStr == ""`) ensures `mkString(",", one("a")) == "a"` and `showBy(Int.toString, one(1)) == "[!1!]"` while preserving delimiters for non-empty tails containing empty strings (`mkString(",", make("a", list{""})) == "a,"` and `mkString(",", make("", list{""})) == ","`).
+- **Public signature impact:** None. Exported names and types are unchanged.
+- **Formal verification:** `node verification/nonempty-mkstring/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node including 1,344-case join equivalence matrix; skill `.claude/skills/verify-nonempty-mkstring/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_NonEmpty_test.res` (`mkString` and `show and showBy singleton` for both `NonEmpty.List` and `NonEmpty.Array`).
+
+---
+
+### 12. `Relude_AsyncResult.apply`: Return `Loading` for `(Loading, Reloading(Ok(_)))` and `(Loading, Complete(Ok(_)))` (upstream bug fix)
+
+- **PR / Commits:** `fix/async-result-apply` (`240f0a1`)
+- **Affected function:**
+  - `Relude_AsyncResult.apply` ([src/Relude_AsyncResult.res](src/Relude_AsyncResult.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_AsyncResult.re:412, 414`):**
+  - Due to a copy-paste error from the `Init` cases, `(Loading, Reloading(Ok(_)))` and `(Loading, Complete(Ok(_)))` returned `Init` instead of `Loading`, breaking symmetry with `(Reloading(Ok(_)), Loading) => Loading` and `(Complete(Ok(_)), Loading) => Loading`, breaking homomorphism with `Relude_AsyncData.apply`, and violating the Applicative Interchange and Composition laws.
+- **New behavior in this port:**
+  - `(Loading, Reloading(Ok(_)))` and `(Loading, Complete(Ok(_)))` return `Loading`. All 36 pairs now satisfy left-biased error precedence, `AsyncData.apply` homomorphism on error-free states, meet-semilattice symmetry (`Loading < Init < Reloading(Ok) < Complete(Ok)`), and all Applicative laws (Identity, Interchange, Composition).
+- **Public signature impact:** None. Exported names and types (`let apply: 'a 'b 'e. (t<'a => 'b, 'e>, t<'a, 'e>) => t<'b, 'e>`) are unchanged.
+- **Formal verification:** `node verification/async-result-apply/verify.mjs` (11/11 checks, Z3 algebraic-datatype proofs over all 36 pairs / 216 triples + Node runtime suite; skill `.claude/skills/verify-async-result-apply/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_AsyncResult_test.res` (updated `apply Loading & Reloading Ok = Loading` and `apply Loading & Complete Ok = Loading`, plus `apply Loading symmetry and Applicative Interchange/Composition regressions`).
+
+---
+
+### 13. `Relude_SequenceZipper` and `Relude_TreeZipper`: `move*TimesWithClamp` no-op on non-positive `times` (upstream bug fix)
 
 - **PR / Commits:** `fix/zipper-move-times-clamp` (`687b52f`)
 - **Affected functions:**
