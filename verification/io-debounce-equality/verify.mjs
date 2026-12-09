@@ -291,7 +291,8 @@ console.log("\n=== 3. Real-Code Runtime Checks ===");
     let result = null;
     let thrown = null;
     try {
-      const io = IO.debounce(false, 100, (x) => IO.pure(x * 2), 21);
+      const debounced = IO.debounce(false, 100, (x) => IO.pure(x * 2));
+      const io = debounced(21);
       IO.unsafeRunAsync((res) => {
         result = res;
       }, io);
@@ -312,7 +313,7 @@ console.log("\n=== 3. Real-Code Runtime Checks ===");
     "real_debounce_runs_cleanly_without_throw",
     issues.length === 0,
     issues.length === 0
-      ? "IO.debounce(~immediate=false, ~intervalMs=100, x => IO.pure(x * 2), 21) completed with Ok(Some(42)) without throwing"
+      ? "IO.debounce(~immediate=false, ~intervalMs=100, x => IO.pure(x * 2))(21) completed with Ok(Some(42)) without throwing"
       : issues.join("; ")
   );
 }
@@ -324,7 +325,8 @@ console.log("\n=== 3. Real-Code Runtime Checks ===");
     let result = null;
     let thrown = null;
     try {
-      const io = IO.debounce(true, 100, (x) => IO.pure(x + 1), 41);
+      const debounced = IO.debounce(true, 100, (x) => IO.pure(x + 1));
+      const io = debounced(41);
       IO.unsafeRunAsync((res) => {
         result = res;
       }, io);
@@ -345,7 +347,7 @@ console.log("\n=== 3. Real-Code Runtime Checks ===");
     "real_debounce_immediate_true_no_throw",
     issues.length === 0,
     issues.length === 0
-      ? "IO.debounce(~immediate=true, ~intervalMs=100, x => IO.pure(x + 1), 41) completed with Ok(Some(42)) without throwing"
+      ? "IO.debounce(~immediate=true, ~intervalMs=100, x => IO.pure(x + 1))(41) completed with Ok(Some(42)) without throwing"
       : issues.join("; ")
   );
 }
