@@ -2037,6 +2037,294 @@ describe("IO compose", () => {
         ->onDone
       },
     )
+
+    testAsync(
+      "<<<, andThen, and >>> on (Suspend, Suspend) evaluate thunks once on run",
+      onDone => {
+        let runPair = buildIO => {
+          let countA = ref(0)
+          let countB = ref(0)
+          let ioAToB = IO.suspend(
+            () => {
+              countA := countA.contents + 1
+              x => x + 1
+            },
+          )
+          let ioBToC = IO.suspend(
+            () => {
+              countB := countB.contents + 1
+              y => y * 2
+            },
+          )
+          let res = ref(((-1, -1), -1, -1, (-1, -1)))
+          buildIO(ioAToB, ioBToC)->IO.unsafeRunAsync(
+            x =>
+              switch x {
+              | Ok(fn) =>
+                let afterRun = (countA.contents, countB.contents)
+                let r1 = fn(10)
+                let r2 = fn(20)
+                let afterCalls = (countA.contents, countB.contents)
+                res := (afterRun, r1, r2, afterCalls)
+              | Error(_) => ()
+              },
+            _,
+          )
+          res.contents
+        }
+
+        let resComposeOp = runPair((ioAToB, ioBToC) => IO.\"<<<"(ioBToC, ioAToB))
+        let resAndThen = runPair((ioAToB, ioBToC) => IO.andThen(ioAToB, ioBToC))
+        let resAndThenOp = runPair((ioAToB, ioBToC) => IO.\">>>"(ioAToB, ioBToC))
+
+        expect((resComposeOp, resAndThen, resAndThenOp))
+        ->toEqual((
+          ((1, 1), 22, 42, (1, 1)),
+          ((1, 1), 22, 42, (1, 1)),
+          ((1, 1), 22, 42, (1, 1)),
+        ))
+        ->onDone
+      },
+    )
+
+    testAsync(
+      "compose(Pure, Suspend) and compose(Suspend, Pure) evaluate Suspend once on run",
+      onDone => {
+        let runSingle = (io, c) => {
+          let res = ref((-1, -1, -1, -1))
+          io->IO.unsafeRunAsync(
+            x =>
+              switch x {
+              | Ok(fn) =>
+                let afterRun = c.contents
+                let r1 = fn(10)
+                let r2 = fn(20)
+                let afterCalls = c.contents
+                res := (afterRun, r1, r2, afterCalls)
+              | Error(_) => ()
+              },
+            _,
+          )
+          res.contents
+        }
+
+        let c1 = ref(0)
+        let resPureOfSuspend = runSingle(
+          IO.compose(
+            IO.pure(y => y * 2),
+            IO.suspend(
+              () => {
+                c1 := c1.contents + 1
+                x => x + 1
+              },
+            ),
+          ),
+          c1,
+        )
+
+        let c2 = ref(0)
+        let resSuspendOfPure = runSingle(
+          IO.compose(
+            IO.suspend(
+              () => {
+                c2 := c2.contents + 1
+                y => y * 2
+              },
+            ),
+            IO.pure(x => x + 1),
+          ),
+          c2,
+        )
+
+        expect((resPureOfSuspend, resSuspendOfPure))
+        ->toEqual(((1, 22, 42, 1), (1, 22, 42, 1)))
+        ->onDone
+      },
+    )
+
+    testAsync(
+      "compose of Map/Apply/SuspendIO/Async with Suspend or Map evaluates once on run",
+      onDone => {
+        let runPair = (io, cA, cB) => {
+          let res = ref(((-1, -1), -1, -1, (-1, -1)))
+          io->IO.unsafeRunAsync(
+            x =>
+              switch x {
+              | Ok(fn) =>
+                let afterRun = (cA.contents, cB.contents)
+                let r1 = fn(10)
+                let r2 = fn(20)
+                let afterCalls = (cA.contents, cB.contents)
+                res := (afterRun, r1, r2, afterCalls)
+              | Error(_) => ()
+              },
+            _,
+          )
+          res.contents
+        }
+
+        let mapSuspendA = ref(0)
+        let mapSuspendB = ref(0)
+        let resSuspendOfMap = runPair(
+          IO.compose(
+            IO.suspend(
+              () => {
+                mapSuspendB := mapSuspendB.contents + 1
+                y => y * 2
+              },
+            ),
+            IO.map(
+              n => {
+                mapSuspendA := mapSuspendA.contents + 1
+                x => x + n
+              },
+              IO.pure(1),
+            ),
+          ),
+          mapSuspendA,
+          mapSuspendB,
+        )
+
+        let suspendMapA = ref(0)
+        let suspendMapB = ref(0)
+        let resMapOfSuspend = runPair(
+          IO.compose(
+            IO.map(
+              n => {
+                suspendMapB := suspendMapB.contents + 1
+                y => y * n
+              },
+              IO.pure(2),
+            ),
+            IO.suspend(
+              () => {
+                suspendMapA := suspendMapA.contents + 1
+                x => x + 1
+              },
+            ),
+          ),
+          suspendMapA,
+          suspendMapB,
+        )
+
+        let applySuspendA = ref(0)
+        let applySuspendB = ref(0)
+        let resSuspendOfApply = runPair(
+          IO.compose(
+            IO.suspend(
+              () => {
+                applySuspendB := applySuspendB.contents + 1
+                y => y * 2
+              },
+            ),
+            IO.apply(
+              IO.pure(
+                n => {
+                  applySuspendA := applySuspendA.contents + 1
+                  x => x + n
+                },
+              ),
+              IO.pure(1),
+            ),
+          ),
+          applySuspendA,
+          applySuspendB,
+        )
+
+        let suspendApplyA = ref(0)
+        let suspendApplyB = ref(0)
+        let resApplyOfSuspend = runPair(
+          IO.compose(
+            IO.apply(
+              IO.pure(
+                n => {
+                  suspendApplyB := suspendApplyB.contents + 1
+                  y => y * n
+                },
+              ),
+              IO.pure(2),
+            ),
+            IO.suspend(
+              () => {
+                suspendApplyA := suspendApplyA.contents + 1
+                x => x + 1
+              },
+            ),
+          ),
+          suspendApplyA,
+          suspendApplyB,
+        )
+
+        let suspendIOMapA = ref(0)
+        let suspendIOMapB = ref(0)
+        let resMapOfSuspendIO = runPair(
+          IO.compose(
+            IO.map(
+              n => {
+                suspendIOMapB := suspendIOMapB.contents + 1
+                y => y * n
+              },
+              IO.pure(2),
+            ),
+            IO.suspendIO(
+              () => {
+                suspendIOMapA := suspendIOMapA.contents + 1
+                IO.pure(x => x + 1)
+              },
+            ),
+          ),
+          suspendIOMapA,
+          suspendIOMapB,
+        )
+
+        let asyncMapA = ref(0)
+        let asyncMapB = ref(0)
+        IO.compose(
+          IO.map(
+            n => {
+              asyncMapB := asyncMapB.contents + 1
+              y => y * n
+            },
+            IO.pure(2),
+          ),
+          IO.async(
+            cb => {
+              asyncMapA := asyncMapA.contents + 1
+              cb(Ok(x => x + 1))
+            },
+          ),
+        )->IO.unsafeRunAsync(
+          x =>
+            switch x {
+            | Ok(fn) =>
+              let afterRun = (asyncMapA.contents, asyncMapB.contents)
+              let r1 = fn(10)
+              let r2 = fn(20)
+              let afterCalls = (asyncMapA.contents, asyncMapB.contents)
+              let resMapOfAsync = (afterRun, r1, r2, afterCalls)
+              expect((
+                resSuspendOfMap,
+                resMapOfSuspend,
+                resSuspendOfApply,
+                resApplyOfSuspend,
+                resMapOfSuspendIO,
+                resMapOfAsync,
+              ))
+              ->toEqual((
+                ((1, 1), 22, 42, (1, 1)),
+                ((1, 1), 22, 42, (1, 1)),
+                ((1, 1), 22, 42, (1, 1)),
+                ((1, 1), 22, 42, (1, 1)),
+                ((1, 1), 22, 42, (1, 1)),
+                ((1, 1), 22, 42, (1, 1)),
+              ))
+              ->onDone
+            | Error(_) => onDone(fail("fail"))
+            },
+          _,
+        )
+      },
+    )
   })
 })
 
