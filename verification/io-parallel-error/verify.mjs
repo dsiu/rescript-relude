@@ -2,7 +2,7 @@
 /**
  * Formal verification suite for Relude_IO parallel join & AST-rewriting error combinators.
  *
- * Sync commit: c330d6c (fix(io): preserve Apply parallelism and error precedence in nested IO combinators)
+ * Sync commit: a74cf31 (Merge origin/rescript-v12 combining PR #21 and PR #23 in src/Relude_IO.res)
  * Covers: src/Relude_IO.res (compiled to src/Relude_IO.res.mjs)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled Relude_IO.res.mjs).

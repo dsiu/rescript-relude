@@ -1,5 +1,5 @@
 ; Formal SMT-LIB2 model of Relude_IO nested Apply AST-rewriting & compose semantics
-; Source: src/Relude_IO.res (sync commit c330d6c)
+; Source: src/Relude_IO.res (sync commit a74cf31)
 ;   - composeSuspendIO: src/Relude_IO.res:583-625
 ;   - composeAsync: src/Relude_IO.res:630-735
 ;   - composeApply: src/Relude_IO.res:750-756

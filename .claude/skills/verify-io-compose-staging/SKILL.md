@@ -15,7 +15,7 @@ description: "Formally verify Relude_IO.compose (`<<<` / `andThen` / `>>>`) in s
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `7d60e79` (`fix(io): evaluate composed IO thunks once during unsafeRunAsync`)
+- **Sync commit:** `a74cf31` (`Merge origin/rescript-v12` combining PR #21 and PR #23 in `src/Relude_IO.res`)
 - **Covered source file and functions:**
   - `src/Relude_IO.res` (compiled to `src/Relude_IO.res.mjs`):
     - `compose` (`src/Relude_IO.res:490-503`)
@@ -30,7 +30,7 @@ description: "Formally verify Relude_IO.compose (`<<<` / `andThen` / `>>>`) in s
 Run:
 
 ```bash
-git diff 7d60e79 -- src/Relude_IO.res
+git diff a74cf31 -- src/Relude_IO.res
 ```
 
 If the diff touches `compose*`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -49,7 +49,7 @@ Requirements: `z3` and `node`. Runtime is under 2 seconds.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Baseline at sync commit `7d60e79` (11 PASS, 0 FAIL)
+### Baseline at sync commit `a74cf31` (11 PASS, 0 FAIL)
 
 **All 11 checks pass (11 PASS, 0 FAIL):**
 1. `code_to_model_sync` — confirms `src/Relude_IO.{res,res.mjs}` `compose*` helpers eagerly bind all thunks before returning composed pure functions.

@@ -1,5 +1,5 @@
 ; Formal SMT-LIB2 model of Relude_IO parallel join state machines
-; Source: src/Relude_IO.res (sync commit c330d6c)
+; Source: src/Relude_IO.res (sync commit a74cf31)
 ;   - unsafeRunAsyncPar2: src/Relude_IO.res:402-431
 ;   - unsafeRunAsyncPar3: src/Relude_IO.res:441-483
 ;

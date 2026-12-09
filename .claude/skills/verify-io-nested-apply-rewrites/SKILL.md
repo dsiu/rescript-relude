@@ -12,7 +12,7 @@ description: "Formally verify Relude_IO (src/Relude_IO.res) nested Apply AST-rew
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `c330d6c` (`fix(io): preserve Apply parallelism and error precedence in nested IO combinators`)
+- **Sync commit:** `a74cf31` (`Merge origin/rescript-v12` combining PR #21 and PR #23 in `src/Relude_IO.res`)
 - **Covered source file and functions:**
   - `src/Relude_IO.res` (compiled to `src/Relude_IO.res.mjs`):
     - `composeSuspendIO` (`src/Relude_IO.res:583-625`)
@@ -31,7 +31,7 @@ description: "Formally verify Relude_IO (src/Relude_IO.res) nested Apply AST-rew
 Run:
 
 ```bash
-git diff c330d6c -- src/Relude_IO.res
+git diff a74cf31 -- src/Relude_IO.res
 ```
 
 If the diff touches any of the covered functions above, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -50,7 +50,7 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node`. Runtime is under 1 second.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Baseline at sync commit `c330d6c` (11 PASS, 0 FAIL)
+### Baseline at sync commit `a74cf31` (11 PASS, 0 FAIL)
 
 **All 11 checks must stay `[PASS]` — any failure is a regression:**
 1. `code_to_model_sync` — confirms `src/Relude_IO.res` and `src/Relude_IO.res.mjs` match the modeled `unsafeRunAsyncPar2` + `Relude_Result.apply` delegation and `Apply`/left-to-right `Throw` preservation in `compose`.
