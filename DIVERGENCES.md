@@ -128,3 +128,18 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names and types are unchanged.
 - **Formal verification:** `node verification/zipper-mod-and-list-chunk/verify.mjs` (11/11 checks, Z3 `QF_NIA` + `QF_LIA` + Node; skill `.claude/skills/verify-zipper-mod-and-list-chunk/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_ListZipper_test.res` (`moveToIndexWithMod negative indices`, covering `ListZipper` and `ArrayZipper`) and `__tests__/Relude_List_test.res` (`chunk non-positive size`).
+
+---
+
+### 7. `Relude_IO.debounce`: Restore physical equality (`===`) on functional `Async` tokens (v12-port bug fix)
+
+- **PR / Commits:** `fix/io-debounce-physical-equality` (`3bc0c11`, PR 1 of 3 in the `Relude_IO.debounce`/`throttle` stack)
+- **Affected function:**
+  - `Relude_IO.debounce` ([src/Relude_IO.res](src/Relude_IO.res))
+- **Initial v12 port behavior (diverging from upstream `relude/src/Relude_IO.re:1522`):**
+  - Line 1342 used structural equality `\"=="(debouncedIO, ...)` (compiling to `Primitive_object.equal(debouncedIO, extra)`) instead of upstream's physical identity `(===)(debouncedIO)`. Because `delay(intervalMs)` returns an `Async(onDone => ...)` record containing a function closure, comparing two distinct `delay` tokens threw `Invalid_argument("equal: functional value")` at runtime.
+- **New behavior in this port (restores upstream parity):**
+  - Uses physical identity `x => debouncedIO === x` (compiling directly to `debouncedIO === x` with zero `Primitive_object.equal` calls), which is total on functional `Async` values and matches upstream Relude.
+- **Public signature impact:** None. Exported names and types are unchanged.
+- **Formal verification:** `node verification/io-debounce-equality/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-io-debounce-equality/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_IO_test.res` (`debounce uses physical equality without throwing on functional Async tokens`).

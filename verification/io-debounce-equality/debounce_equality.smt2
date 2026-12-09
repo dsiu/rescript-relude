@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_IO.debounce token equality check
 ; Source:
-;   - src/Relude_IO.res:1330-1372 (sync commit ac7570f, pre-fix baseline)
-;     Compiled JS: src/Relude_IO.res.mjs:1906-1958
+;   - src/Relude_IO.res:1330-1372 (sync commit 3bc0c11)
+;     Compiled JS: src/Relude_IO.res.mjs:1905-1960
 ;
 ; Run with: z3 -smt2 verification/io-debounce-equality/debounce_equality.smt2
 ;
@@ -46,16 +46,16 @@
 ; ============================================================================
 ; Current Implementation Under Verification (src/Relude_IO.res:1342)
 ; ============================================================================
-; Pre-fix baseline (commit ac7570f):
-;   currentlyDebouncedIO.contents->Relude_Option_Base.fold(false, "=="(debouncedIO, ...), _)
+; Fixed implementation (commit 3bc0c11):
+;   currentlyDebouncedIO.contents->Relude_Option_Base.fold(false, x => debouncedIO === x, _)
 ; Compiles to:
-;   Relude_Option_Base.fold(false, extra => Primitive_object.equal(debouncedIO, extra), __x)
+;   Relude_Option_Base.fold(false, x => debouncedIO === x, __x)
 
 (define-fun impl_eq_throws ((id1 Int) (id2 Int)) Bool
-  (structural_eq_throws id1 id2))
+  (physical_eq_throws id1 id2))
 
 (define-fun impl_eq_result ((id1 Int) (id2 Int)) Bool
-  (structural_eq_result id1 id2))
+  (physical_eq_result id1 id2))
 
 ; Models:
 ;   currentlyDebouncedIO.contents->Relude_Option_Base.fold(false, eq(debouncedIO, _))

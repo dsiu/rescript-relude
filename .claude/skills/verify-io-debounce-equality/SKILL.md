@@ -15,10 +15,10 @@ description: "Formally verify Relude_IO.debounce (src/Relude_IO.res) uses physic
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `ac7570f` (pre-fix baseline on `rescript-v12`)
+- **Sync commit:** `3bc0c11` (`fix(io): use physical equality === in Relude_IO.debounce`)
 - **Covered source file and function:**
   - `src/Relude_IO.res` (compiled to `src/Relude_IO.res.mjs`):
-    - `debounce` (`src/Relude_IO.res:1330-1372`, compiled to `src/Relude_IO.res.mjs:1906-1958`)
+    - `debounce` (`src/Relude_IO.res:1330-1372`, compiled to `src/Relude_IO.res.mjs:1905-1960`)
 - **Verification artifacts:**
   - `verification/io-debounce-equality/debounce_equality.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_LIA`) model comparing physical identity (`===`) vs structural equality (`Primitive_object.equal`) on functional `Async` tokens
   - `verification/io-debounce-equality/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, Z3 model checks, and runtime checks against compiled `src/Relude_IO.res.mjs`)
@@ -28,7 +28,7 @@ description: "Formally verify Relude_IO.debounce (src/Relude_IO.res) uses physic
 Run:
 
 ```bash
-git diff ac7570f -- src/Relude_IO.res
+git diff 3bc0c11 -- src/Relude_IO.res
 ```
 
 If the diff touches `debounce`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -47,15 +47,19 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node`. Runtime is under 2 seconds
 
 The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any check fails.
 
-### Baseline at pre-fix commit `ac7570f` (6 PASS, 4 FAIL)
+### Baseline at sync commit `3bc0c11` (10 PASS, 0 FAIL)
 
-- **Failing checks on pre-fix code (red baseline):**
-  1. `code_to_model_sync` — fails because `src/Relude_IO.res:1342` uses `\"=="` and `src/Relude_IO.res.mjs` calls `Primitive_object.equal`.
-  2. `z3:totality_no_throw` (`sat`) — counterexample: `has_current = true, current_id != debounced_id` throws `Invalid_argument("equal: functional value")`.
-  3. `z3:superseding_token_rejection` (`sat`) — counterexample: superseded token throws instead of returning `false`.
-  4. `real_debounce_compiled_no_structural_equal` — fails because compiled `debounce` calls `Primitive_object.equal`.
-- **Passing checks:**
-  - `z3:exact_token_identity_match`, `z3:none_state_rejection`, `z3:structural_vs_physical_divergence`, `real_delay_physical_vs_structural_equality`, `real_debounce_runs_cleanly_without_throw`, `real_debounce_immediate_true_no_throw`.
+**All 10 checks pass (10 PASS, 0 FAIL):**
+1. `code_to_model_sync` — confirms `src/Relude_IO.{res,res.mjs}` `debounce` uses physical `===` with zero `Primitive_object.equal` calls.
+2. `z3:totality_no_throw` (`unsat`) — proved for all symbolic states and token IDs: debounce identity check never throws.
+3. `z3:exact_token_identity_match` (`unsat`) — proved for all symbolic token IDs: `Some(id) === Some(id)` returns `shouldRunIO = true` without throwing.
+4. `z3:superseding_token_rejection` (`unsat`) — proved for all symbolic token IDs: `Some(otherId) !== Some(id)` returns `shouldRunIO = false` without throwing.
+5. `z3:none_state_rejection` (`unsat`) — proved for all symbolic token IDs: `None` returns `shouldRunIO = false` without throwing.
+6. `z3:structural_vs_physical_divergence` (`unsat`) — proved for all distinct functional `Async` token IDs: structural equality throws while physical `===` returns `false` without throwing.
+7. `real_debounce_compiled_no_structural_equal` — compiled `debounce` in `src/Relude_IO.res.mjs` uses physical `===` and never calls `Primitive_object.equal`.
+8. `real_delay_physical_vs_structural_equality` — `d1 === d1` is `true`, `d1 === d2` is `false` (no throw), while `Primitive_object.equal(d1, d2)` throws `Invalid_argument("equal: functional value")`.
+9. `real_debounce_runs_cleanly_without_throw` — `IO.debounce(~immediate=false, ~intervalMs=100, ...)` completes with `Ok(Some(42))` without throwing.
+10. `real_debounce_immediate_true_no_throw` — `IO.debounce(~immediate=true, ~intervalMs=100, ...)` completes with `Ok(Some(42))` without throwing.
 
 ### Telling a Real Bug from a Modeling Error
 
