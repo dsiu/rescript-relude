@@ -222,7 +222,11 @@ module WithSequence = (TailSequence: Relude_Interface.SEQUENCE) => {
   ")
   let mkString: (string, t<string>) => string = (delim, xs) =>
     switch xs {
-    | NonEmpty(y, ys) => y ++ (delim ++ TailSequence.mkString(delim, ys))
+    | NonEmpty(y, ys) =>
+      switch TailSequence.isEmpty(ys) {
+      | true => y
+      | false => y ++ delim ++ TailSequence.mkString(delim, ys)
+      }
     }
 
   @ocaml.doc("
