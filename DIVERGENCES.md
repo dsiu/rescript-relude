@@ -324,3 +324,21 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported name and type (`let replaceFirst: (~search: string, ~replaceWith: string, string) => string`) are unchanged.
 - **Formal verification:** `node verification/string-replace-first-literal/verify.mjs` (12/12 checks, Z3 `QF_SLIA` + Node including 621-case single-match `replaceEach` agreement matrix; skill `.claude/skills/verify-string-replace-first-literal/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_String_test.res` (`replaceFirst treats JS $ replacement patterns literally` and `replaceFirst edge cases and agreement with replaceEach`).
+
+---
+
+### 19. `Relude_Decimal.show`: Accurate sign placement and zero-padding for negative exponents and negative mantissas (upstream bug fix)
+
+- **PR / Commits:** `fix/decimal-show-negative-exponent` (`398a977`)
+- **Affected function:**
+  - `Relude_Decimal.show` ([src/Relude_Decimal.res](src/Relude_Decimal.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Decimal.re:69-84`):**
+  - For `exponent < 0`, `show` called `Relude_String.splitAt(exponent, Int.toString(mantissa))` and concatenated `whole ++ "." ++ fractional` without extracting the sign or zero-padding when `|mantissa|` had `<= -exponent` digits.
+  - This produced numerically wrong and syntactically malformed strings: `Decimal(5, -2) -> ".5"` (10× wrong), `Decimal(5, -3) -> ".5"` (100× wrong), `Decimal(-5, -2) -> ".-5"`, `Decimal(-12, -2) -> "-.12"`, `Decimal(-12, -3) -> ".-12"`, and `Decimal(0, -2) -> ".0"`.
+- **New behavior in this port:**
+  - Dispatches exhaustively on `Relude_Int.compare(exponent, 0)`:
+    - `#equal_to` and `#greater_than` preserve existing formatting (`"12345"`, `"0"`, `"1234500"`).
+    - `#less_than` extracts `(sign, digits)` from `Int.toString(mantissa)` via `mantissa < 0` and `String.sliceToEnd(raw, ~start=1)` (avoiding `Int.abs(Int.bottom)` 32-bit overflow), then emits `sign ++ "0." ++ Relude_String.repeat(scale - digitCount, "0") ++ digits` when `digitCount <= scale`, or `sign ++ whole ++ "." ++ fractional` from `Relude_String.splitAt(digitCount - scale, digits)` when `digitCount > scale`.
+- **Public signature impact:** None. Exported names and types (`let show: t => string`) are unchanged.
+- **Formal verification:** `node verification/decimal-show-negative-exponent/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node including 266-case BigInt rational-equivalence matrix; skill `.claude/skills/verify-decimal-show-negative-exponent/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Decimal_test.res` (`show negative exponents, negative mantissas, zero, and Int.bottom/top`, 18 parameterized cases).
