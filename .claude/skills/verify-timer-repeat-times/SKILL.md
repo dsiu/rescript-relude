@@ -15,10 +15,10 @@ description: "Formally verify Relude_Timer.repeatTimes (src/Relude_Timer.res) fo
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `b64757c` (pre-fix baseline)
+- **Sync commit:** `e60f03c` (`fix(timer): fix repeatTimes non-positive times, throw safety, and cancel state`)
 - **Covered source file and function:**
   - `src/Relude_Timer.res` (compiled to `src/Relude_Timer.res.mjs`):
-    - `repeatTimes` (`src/Relude_Timer.res:28-40`, compiled to `src/Relude_Timer.res.mjs:20-41`)
+    - `repeatTimes` (`src/Relude_Timer.res:28-51`, compiled to `src/Relude_Timer.res.mjs:19-45`)
 - **Verification artifacts:**
   - `verification/timer-repeat-times/repeat_times.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_LIA`) bounded model check of the `Relude_Timer.repeatTimes` state machine over symbolic `times` and `{tick_normal, tick_throw, tick_reenter_cancel, cancel}` traces
   - `verification/timer-repeat-times/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, Z3 model checks, and mocked-interval state-space exploration against compiled `src/Relude_Timer.res.mjs`)
@@ -28,7 +28,7 @@ description: "Formally verify Relude_Timer.repeatTimes (src/Relude_Timer.res) fo
 Run:
 
 ```bash
-git diff b64757c -- src/Relude_Timer.res
+git diff e60f03c -- src/Relude_Timer.res
 ```
 
 If the diff touches `repeatTimes`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -47,21 +47,19 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node`. Runtime is under 2 seconds
 
 The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any check fails.
 
-### Baseline at sync commit `b64757c` (pre-fix: 3 PASS, 7 FAIL)
+### Baseline at sync commit `e60f03c` (10 PASS, 0 FAIL)
 
-**Passing checks (3):**
-1. `code_to_model_sync` — confirms `src/Relude_Timer.{res,res.mjs}` matches the modeled pre-fix implementation.
-2. `z3:normal_positive_exact_count` (`unsat`) — normal positive `times` without throws or cancel reaches `times` invocations and stops.
-3. `real_normal_positive_times` — normal positive `times` in `{1, 2, 3, 5}` runs `times` times and clears the interval.
-
-**Failing checks exposing pre-fix bugs (7):**
-1. `z3:non_positive_times_no_interval` (`sat`) — `times <= 0` unconditionally arms `setInterval` and leaks an infinite interval.
-2. `z3:positive_times_invocation_bound_and_termination` (`sat`) — `tick_throw` skips `callCount` increment and `cancel()`, allowing `inv > times`.
-3. `z3:cancel_coherence_and_idempotency` (`sat`) — `cancel()` leaves `timerId` set to `Some(id)`, causing redundant `clearInterval` calls.
-4. `real_non_positive_times` — `times in {-10, -1, 0}` schedules live intervals and invokes `f()`.
-5. `real_throw_bounds_and_cleanup` — throwing in `f()` allows extra invocations and leaves the interval active.
-6. `real_cancel_idempotency_and_reentrancy` — repeated, post-completion, or re-entrant `cancel()` triggers redundant `clearInterval` calls.
-7. `real_state_space_exhaustive` — exhaustive length-4 exploration detects non-positive leak, throw overshoot, and redundant clears.
+**All 10 checks pass (10 PASS, 0 FAIL):**
+1. `code_to_model_sync` — confirms `src/Relude_Timer.{res,res.mjs}` matches the modeled `repeatTimes` state machine.
+2. `z3:non_positive_times_no_interval` (`unsat`) — proved for all symbolic `times <= 0` over all 2-step traces: no interval scheduled, `0` invocations, `0` redundant clears.
+3. `z3:positive_times_invocation_bound_and_termination` (`unsat`) — proved for all symbolic `times >= 1` over all 4-step traces including throws and re-entrant `cancel()`: `inv <= times` and `(inv == times) => (at == 0)`.
+4. `z3:cancel_coherence_and_idempotency` (`unsat`) — proved for all symbolic `times` over all 4-step traces: `ht == (at == 1)`, `0 <= at <= 1`, and `redundantClears == 0`.
+5. `z3:normal_positive_exact_count` (`unsat`) — proved for all `times` in `[1, 4]`: 4 normal ticks invoke `f()` exactly `times` times and stop the interval.
+6. `real_normal_positive_times` — `times` in `{1, 2, 3, 5}` each schedule 1 interval, invoke `f()` exactly `times` times, and clear the interval.
+7. `real_non_positive_times` — `times` in `{-10, -1, 0}` schedule 0 intervals, invoke `f()` 0 times, and return a no-op `cancel()`.
+8. `real_throw_bounds_and_cleanup` — thrown callbacks still count toward `times` and clear the interval on the final allowed tick.
+9. `real_cancel_idempotency_and_reentrancy` — `cancel()` is idempotent across repeated calls, post-completion calls, and re-entrant calls inside `f()` (`0` redundant `clearInterval` calls).
+10. `real_state_space_exhaustive` — all 1,280 length-4 traces across `times` in `{-1, 0, 1, 2, 3}` (5,120 transitions) preserve `0 <= active <= 1`, `calls <= max(0, times)`, `redundantClears === 0`, and interval completion.
 
 ### Telling a Real Bug from a Modeling Error
 

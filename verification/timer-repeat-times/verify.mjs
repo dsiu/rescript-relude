@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_Timer.repeatTimes interval state machine.
  *
- * Sync commit: b64757c (pre-fix baseline)
+ * Sync commit: e60f03c (fix(timer): fix repeatTimes non-positive times, throw safety, and cancel state)
  * Covers:
- *   - src/Relude_Timer.res:28-40 (compiled to src/Relude_Timer.res.mjs:20-41)
+ *   - src/Relude_Timer.res:28-51 (compiled to src/Relude_Timer.res.mjs:19-45)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs module).
  * Exit code: 0 if all checks pass, 1 if any check fails.
@@ -89,7 +89,7 @@ function withMockedIntervals(fn) {
 }
 
 // ============================================================================
-// 1. Code-to-model sync check (pre-fix baseline)
+// 1. Code-to-model sync check
 // ============================================================================
 console.log("=== 1. Code-to-Model Sync Check ===");
 {
@@ -106,16 +106,17 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("repeatTimes not found in src/Relude_Timer.res");
   } else {
     const body = rtRes[0];
-    if (body.includes("times <= 0") || body.includes("times > 0")) {
-      syncIssues.push("repeatTimes (.res) now guards non-positive times (update repeat_times.smt2!)");
+    if (!body.includes("switch times <= 0")) {
+      syncIssues.push("repeatTimes (.res) missing `switch times <= 0` guard (update repeat_times.smt2!)");
     }
-    if (!body.includes("Relude_Option.forEach(x => clearInterval(x), _)")) {
-      syncIssues.push("repeatTimes (.res) cancel() changed from modeled pre-fix forEach (update repeat_times.smt2!)");
+    if (!body.includes("clearInterval(id)") || !body.includes("timerId := None")) {
+      syncIssues.push("repeatTimes (.res) cancel() must clearInterval(id) and reset timerId := None");
     }
-    const idxF = body.indexOf("f()");
     const idxInc = body.indexOf("callCount := callCount.contents + 1");
-    if (idxF === -1 || idxInc === -1 || !(idxF < idxInc)) {
-      syncIssues.push("repeatTimes (.res) callback order changed from modeled pre-fix f() -> callCount++ (update repeat_times.smt2!)");
+    const idxCheck = body.indexOf("switch callCount.contents >= times");
+    const idxF = body.indexOf("f()");
+    if (idxInc === -1 || idxCheck === -1 || idxF === -1 || !(idxInc < idxCheck && idxCheck < idxF)) {
+      syncIssues.push("repeatTimes (.res) callback must increment callCount and check >= times before calling f() (update repeat_times.smt2!)");
     }
   }
 
@@ -124,10 +125,17 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("repeatTimes not found in src/Relude_Timer.res.mjs");
   } else {
     const body = rtMjs[0];
-    const idxF = body.indexOf("f();");
+    if (!body.includes("if (times <= 0)")) {
+      syncIssues.push("repeatTimes (.res.mjs) missing `if (times <= 0)` guard");
+    }
+    if (!body.includes("clearInterval(") || !body.includes("timerId.contents = undefined;")) {
+      syncIssues.push("repeatTimes (.res.mjs) cancel() missing clearInterval / timerId.contents = undefined");
+    }
     const idxInc = body.indexOf("callCount.contents = callCount.contents + 1");
-    if (idxF === -1 || idxInc === -1 || !(idxF < idxInc)) {
-      syncIssues.push("repeatTimes (.res.mjs) callback order changed from modeled pre-fix f() -> callCount++");
+    const idxCheck = body.indexOf("if (callCount.contents >= times)");
+    const idxF = body.indexOf("f();");
+    if (idxInc === -1 || idxCheck === -1 || idxF === -1 || !(idxInc < idxCheck && idxCheck < idxF)) {
+      syncIssues.push("repeatTimes (.res.mjs) callback does not match modeled callCount++ -> check/cancel -> f() order");
     }
   }
 
@@ -136,7 +144,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "src/Relude_Timer.{res,res.mjs} matches modeled pre-fix repeatTimes state machine"
+      ? "src/Relude_Timer.{res,res.mjs} matches modeled repeatTimes state machine"
       : syncIssues.join("; ")
   );
 }

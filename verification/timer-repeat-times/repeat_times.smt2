@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_Timer.repeatTimes interval state machine
 ; Source:
-;   - src/Relude_Timer.res:28-40 (sync commit b64757c — pre-fix baseline)
-;     Compiled JS: src/Relude_Timer.res.mjs:20-41
+;   - src/Relude_Timer.res:28-51 (sync commit e60f03c)
+;     Compiled JS: src/Relude_Timer.res.mjs:19-45
 ;
 ; Run with: z3 -smt2 verification/timer-repeat-times/repeat_times.smt2
 ;
@@ -14,7 +14,7 @@
 (set-logic QF_LIA)
 
 ; ============================================================================
-; Relude_Timer.repeatTimes State Machine (PRE-FIX BASELINE: src/Relude_Timer.res:28-40)
+; Relude_Timer.repeatTimes State Machine (src/Relude_Timer.res:28-51)
 ; ============================================================================
 ; Parameter:
 ;   times : Int (symbolic — negative, zero, or positive)
@@ -32,38 +32,36 @@
 ;   2 = tick_reenter_cancel : interval callback fires (if at > 0), f() re-entrantly calls cancel()
 ;   3 = cancel              : caller calls cancel()
 ;
-; Exact pre-fix implementation (src/Relude_Timer.res:28-40):
-;   let timerId = ref(None)
-;   let cancel = () => timerId.contents->(Relude_Option.forEach(x => clearInterval(x), _))
-;   let callCount = ref(0)
-;   timerId := Some(setInterval(() => {
-;     f()
-;     callCount := callCount.contents + 1
-;     if callCount.contents == times {
-;       cancel()
-;     }
-;   }, delayMS))
-;   cancel
-;
-; Modeled pre-fix behavior:
-;   - Init unconditionally schedules setInterval even when times <= 0:
-;       ht0 = true, at0 = 1, cc0 = 0, inv0 = 0, rc0 = 0
-;   - cancel() calls clearInterval whenever ht is true, but NEVER resets timerId := None
-;     (so ht stays true, and subsequent cancel() calls increment rc).
-;   - Callback invokes f() BEFORE incrementing callCount and checking `callCount == times`:
-;       * On tick_throw, callCount is NOT incremented and cancel() is NOT called.
-;       * On tick_reenter_cancel, f() calls cancel() (clearing interval, ht stays true),
-;         then callCount increments, and if callCount == times, cancel() runs again (rc + 1).
+; Exact fixed implementation (src/Relude_Timer.res:28-51):
+;   switch times <= 0 {
+;   | true => () => ()
+;   | false =>
+;     let timerId = ref(None)
+;     let cancel = () =>
+;       switch timerId.contents {
+;       | Some(id) =>
+;         clearInterval(id)
+;         timerId := None
+;       | None => ()
+;       }
+;     let callCount = ref(0)
+;     timerId := Some(setInterval(() => {
+;       callCount := callCount.contents + 1
+;       switch callCount.contents >= times {
+;       | true => cancel()
+;       | false => ()
+;       }
+;       f()
+;     }, delayMS))
+;     cancel
+;   }
 
 (define-fun rt_init
   ((times Int) (ht Bool) (at Int) (cc Int) (inv Int) (rc Int))
   Bool
-  (and
-    (= ht true)
-    (= at 1)
-    (= cc 0)
-    (= inv 0)
-    (= rc 0)))
+  (ite (<= times 0)
+    (and (= ht false) (= at 0) (= cc 0) (= inv 0) (= rc 0))
+    (and (= ht true) (= at 1) (= cc 0) (= inv 0) (= rc 0))))
 
 (define-fun rt_step
   ((times Int) (act Int)
@@ -74,51 +72,52 @@
         (rc_cancel (ite (and ht (= at 0)) (+ rc 1) rc)))
     (and
       ; Action 0: tick_normal
-      ; If at > 0: f() runs (inv + 1), cc := cc + 1, if cc + 1 == times then cancel().
-      ; Note: cancel() leaves ht unchanged (true).
+      ; If at > 0: cc := cc + 1; if cc + 1 >= times then cancel() (sets ht=false); then f() runs.
       (=> (= act 0)
         (ite (> at 0)
           (let ((cc_next (+ cc 1)))
             (and
               (= inv2 (+ inv 1))
               (= cc2 cc_next)
-              (= ht2 ht)
-              (ite (= cc_next times)
-                (and (= at2 at_cancel) (= rc2 rc_cancel))
-                (and (= at2 at) (= rc2 rc)))))
+              (ite (>= cc_next times)
+                (and (= ht2 false) (= at2 at_cancel) (= rc2 rc_cancel))
+                (and (= ht2 ht) (= at2 at) (= rc2 rc)))))
           (and (= ht2 ht) (= at2 at) (= cc2 cc) (= inv2 inv) (= rc2 rc))))
 
       ; Action 1: tick_throw
-      ; If at > 0: f() runs (inv + 1) and throws; callCount increment and cancel() are skipped!
+      ; If at > 0: cc := cc + 1 and cancel() (if cc + 1 >= times) run BEFORE f() throws!
       (=> (= act 1)
         (ite (> at 0)
-          (and (= ht2 ht) (= at2 at) (= cc2 cc) (= inv2 (+ inv 1)) (= rc2 rc))
-          (and (= ht2 ht) (= at2 at) (= cc2 cc) (= inv2 inv) (= rc2 rc))))
-
-      ; Action 2: tick_reenter_cancel
-      ; If at > 0: f() runs (inv + 1) and calls cancel() -> (at_mid, rc_mid), ht stays true;
-      ; then cc := cc + 1; if cc + 1 == times, cancel() runs AGAIN on (ht, at_mid).
-      (=> (= act 2)
-        (ite (> at 0)
-          (let ((cc_next (+ cc 1))
-                (at_mid at_cancel)
-                (rc_mid rc_cancel))
+          (let ((cc_next (+ cc 1)))
             (and
               (= inv2 (+ inv 1))
               (= cc2 cc_next)
-              (= ht2 ht)
-              (ite (= cc_next times)
-                (and
-                  (= at2 (ite (and ht (> at_mid 0)) (- at_mid 1) at_mid))
-                  (= rc2 (ite (and ht (= at_mid 0)) (+ rc_mid 1) rc_mid)))
-                (and (= at2 at_mid) (= rc2 rc_mid)))))
+              (ite (>= cc_next times)
+                (and (= ht2 false) (= at2 at_cancel) (= rc2 rc_cancel))
+                (and (= ht2 ht) (= at2 at) (= rc2 rc)))))
+          (and (= ht2 ht) (= at2 at) (= cc2 cc) (= inv2 inv) (= rc2 rc))))
+
+      ; Action 2: tick_reenter_cancel
+      ; If at > 0: cc := cc + 1; if cc + 1 >= times then cancel() (ht_mid=false) before f();
+      ; then f() calls cancel() on (ht_mid, at_mid):
+      ;   - if cc + 1 >= times: ht_mid is already false -> no-op (rc unchanged)
+      ;   - else: clears interval and sets ht2 = false.
+      (=> (= act 2)
+        (ite (> at 0)
+          (let ((cc_next (+ cc 1)))
+            (and
+              (= inv2 (+ inv 1))
+              (= cc2 cc_next)
+              (= ht2 false)
+              (= at2 at_cancel)
+              (= rc2 rc_cancel)))
           (and (= ht2 ht) (= at2 at) (= cc2 cc) (= inv2 inv) (= rc2 rc))))
 
       ; Action 3: cancel
-      ; Calls clearInterval if ht is true, never resets ht to false.
+      ; If ht is true, clears interval and resets ht := false; if ht is false, no-op.
       (=> (= act 3)
         (and
-          (= ht2 ht)
+          (= ht2 false)
           (= at2 at_cancel)
           (= cc2 cc)
           (= inv2 inv)
