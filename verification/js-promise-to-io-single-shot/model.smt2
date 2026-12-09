@@ -1,12 +1,20 @@
 ; Formal verification model for Relude_Js_Promise.toIO and toIOLazy single-shot onDone contract.
 ;
-; Sync commit: af9fba9 (docs: save prioritized formal verification audit candidates in PROGRESS.md)
-; Covers: src/js/Relude_Js_Promise.res:12-30 (toIO, toIOLazy)
+; Sync commit: 9bf4619 (fix(js-promise): guarantee single-shot onDone in toIO and toIOLazy)
+; Covers: src/js/Relude_Js_Promise.res:12-32 (toIO, toIOLazy)
 ;
-; Pre-fix baseline model:
+; Post-fix model (toIO with settled ref guard; toIOLazy delegates to Relude_IO.suspendIO(() => runPromise()->toIO)):
+;   let settled = ref(false)
+;   let finish = result =>
+;     switch settled.contents {
+;     | true => Promise.resolve()
+;     | false =>
+;       settled := true
+;       Promise.resolve(onDone(result))
+;     }
 ;   promise
-;   ->Promise.then(v => Promise.resolve(onDone(Ok(v))))
-;   ->Promise.catch(e => Promise.resolve(onDone(Error(e))))
+;   ->Promise.then(v => finish(Ok(v)))
+;   ->Promise.catch(e => finish(Error(e)))
 ;   ->ignore
 ;
 ; Logic: QF_LIA (finite-state transition relation over the 2-stage .then -> .catch chain)
@@ -45,28 +53,40 @@
 (assert (= err_calls0 0))
 (assert (= rejected0 (= outcome 1)))
 
-; Stage 1: .then(v => Promise.resolve(onDone(Ok(v)))) — unguarded pre-fix baseline
+; Stage 1: .then(v => finish(Ok(v))) with settled guard
 (assert
   (ite (not rejected0)
-    (and
-      (= settled1 settled0)
-      (= ok_calls1 (+ ok_calls0 1))
-      (= err_calls1 err_calls0)
-      (= rejected1 ok_throws))
+    (ite (not settled0)
+      (and
+        (= settled1 true)
+        (= ok_calls1 (+ ok_calls0 1))
+        (= err_calls1 err_calls0)
+        (= rejected1 ok_throws))
+      (and
+        (= settled1 settled0)
+        (= ok_calls1 ok_calls0)
+        (= err_calls1 err_calls0)
+        (= rejected1 false)))
     (and
       (= settled1 settled0)
       (= ok_calls1 ok_calls0)
       (= err_calls1 err_calls0)
       (= rejected1 true))))
 
-; Stage 2: .catch(e => Promise.resolve(onDone(Error(e)))) — unguarded pre-fix baseline
+; Stage 2: .catch(e => finish(Error(e))) with settled guard
 (assert
   (ite rejected1
-    (and
-      (= settled2 settled1)
-      (= ok_calls2 ok_calls1)
-      (= err_calls2 (+ err_calls1 1))
-      (= rejected2 err_throws))
+    (ite (not settled1)
+      (and
+        (= settled2 true)
+        (= ok_calls2 ok_calls1)
+        (= err_calls2 (+ err_calls1 1))
+        (= rejected2 err_throws))
+      (and
+        (= settled2 settled1)
+        (= ok_calls2 ok_calls1)
+        (= err_calls2 err_calls1)
+        (= rejected2 false)))
     (and
       (= settled2 settled1)
       (= ok_calls2 ok_calls1)

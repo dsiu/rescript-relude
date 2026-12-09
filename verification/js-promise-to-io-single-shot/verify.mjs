@@ -2,11 +2,11 @@
 /**
  * Formal verification suite for Relude_Js_Promise.toIO and toIOLazy single-shot onDone contract.
  *
- * Sync commit: af9fba9 (docs: save prioritized formal verification audit candidates in PROGRESS.md)
- * Covers: src/js/Relude_Js_Promise.res:12-30 (compiled to src/js/Relude_Js_Promise.res.mjs)
+ * Sync commit: 9bf4619 (fix(js-promise): guarantee single-shot onDone in toIO and toIOLazy)
+ * Covers: src/js/Relude_Js_Promise.res:12-32 (compiled to src/js/Relude_Js_Promise.res.mjs)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).
- * Exit code: 0 if all checks pass, 1 if any check fails (including known baseline findings).
+ * Exit code: 0 if all checks pass, 1 if any check fails.
  */
 
 import { execFileSync } from "node:child_process";
@@ -63,28 +63,36 @@ console.log("=== 1. Code-to-Model Sync Check ===");
 
   if (
     !toIORes ||
-    !toIORes[0].includes("Promise.then(v => Promise.resolve(onDone(Ok(v))))") ||
-    !toIORes[0].includes("Promise.catch(e => Promise.resolve(onDone(Error(e))))")
+    !toIORes[0].includes("let settled = ref(false)") ||
+    !toIORes[0].includes("switch settled.contents") ||
+    !toIORes[0].includes("settled := true") ||
+    !toIORes[0].includes("Promise.resolve(onDone(result))") ||
+    !toIORes[0].includes("Promise.then(v => finish(Ok(v)))") ||
+    !toIORes[0].includes("Promise.catch(e => finish(Error(e)))")
   ) {
-    syncIssues.push("toIO (.res) no longer matches modeled pre-fix unguarded .then/.catch chain (update model.smt2!)");
+    syncIssues.push("toIO (.res) no longer matches modeled settled-guarded .then/.catch chain (update model.smt2!)");
   }
 
   if (
     !toIOLazyRes ||
-    !toIOLazyRes[0].includes("Promise.then(v => Promise.resolve(onDone(Ok(v))))") ||
-    !toIOLazyRes[0].includes("Promise.catch(e => Promise.resolve(onDone(Error(e))))")
+    !toIOLazyRes[0].includes("Relude_IO.suspendIO(() => runPromise()->toIO)")
   ) {
-    syncIssues.push("toIOLazy (.res) no longer matches modeled pre-fix unguarded .then/.catch chain (update model.smt2!)");
+    syncIssues.push("toIOLazy (.res) no longer delegates to Relude_IO.suspendIO(() => runPromise()->toIO)");
   }
 
   const toIOMjs = mjsSrc.match(/function toIO\([\s\S]*?\n\}/);
   const toIOLazyMjs = mjsSrc.match(/function toIOLazy\([\s\S]*?\n\}/);
 
-  if (!toIOMjs || !toIOMjs[0].includes("Stdlib_Promise.$$catch(promise.then(")) {
-    syncIssues.push("compiled toIO (.res.mjs) no longer matches modeled pre-fix .then/.catch chain");
+  if (
+    !toIOMjs ||
+    !toIOMjs[0].includes("if (settled.contents)") ||
+    !toIOMjs[0].includes("settled.contents = true;") ||
+    !toIOMjs[0].includes("Stdlib_Promise.$$catch(promise.then(")
+  ) {
+    syncIssues.push("compiled toIO (.res.mjs) missing modeled settled guard or .then/.catch chain");
   }
-  if (!toIOLazyMjs || !toIOLazyMjs[0].includes("Stdlib_Promise.$$catch(promise.then(")) {
-    syncIssues.push("compiled toIOLazy (.res.mjs) no longer matches modeled pre-fix .then/.catch chain");
+  if (!toIOLazyMjs || !toIOLazyMjs[0].includes("Relude_IO.suspendIO(() => toIO(runPromise()))")) {
+    syncIssues.push("compiled toIOLazy (.res.mjs) missing Relude_IO.suspendIO delegation to toIO");
   }
 
   record(
@@ -92,7 +100,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "src/js/Relude_Js_Promise.{res,res.mjs} matches modeled pre-fix unguarded .then/.catch chain"
+      ? "src/js/Relude_Js_Promise.{res,res.mjs} matches modeled settled-guarded toIO and suspended toIOLazy"
       : syncIssues.join("; ")
   );
 }

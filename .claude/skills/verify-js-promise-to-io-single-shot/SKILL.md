@@ -12,13 +12,13 @@ description: "Formally verify Relude_Js_Promise.toIO and toIOLazy (src/js/Relude
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `af9fba9` (`docs: save prioritized formal verification audit candidates in PROGRESS.md`)
+- **Sync commit:** `9bf4619` (`fix(js-promise): guarantee single-shot onDone in toIO and toIOLazy`)
 - **Covered source file and functions:**
   - `src/js/Relude_Js_Promise.res` (compiled to `src/js/Relude_Js_Promise.res.mjs`):
-    - `toIO` (`src/js/Relude_Js_Promise.res:12-18`)
-    - `toIOLazy` (`src/js/Relude_Js_Promise.res:23-30`)
+    - `toIO` (`src/js/Relude_Js_Promise.res:12-26`)
+    - `toIOLazy` (`src/js/Relude_Js_Promise.res:31-32`)
 - **Verification artifacts:**
-  - `verification/js-promise-to-io-single-shot/model.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_LIA`) transition model of the `.then` -> `.catch` chain
+  - `verification/js-promise-to-io-single-shot/model.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_LIA`) transition model of the `settled`-guarded `.then` -> `.catch` chain
   - `verification/js-promise-to-io-single-shot/verify.mjs` — Standalone Node ESM runner (zero npm dependencies; runs sync check, Z3 model checks, and real compiled `.res.mjs` runtime checks)
 
 ## Step 1: Check Whether a Change Touches Covered Code
@@ -26,7 +26,7 @@ description: "Formally verify Relude_Js_Promise.toIO and toIOLazy (src/js/Relude
 Run:
 
 ```bash
-git diff af9fba9 -- src/js/Relude_Js_Promise.res
+git diff 9bf4619 -- src/js/Relude_Js_Promise.res
 ```
 
 If the diff touches `toIO` or `toIOLazy`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -45,21 +45,20 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node` (tested with Node 26). Runt
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Baseline at sync commit `af9fba9` (Pre-Fix: 4 PASS, 7 FAIL)
+### Baseline at sync commit `9bf4619` (11 PASS, 0 FAIL)
 
-- **Passing baseline checks:**
-  1. `code_to_model_sync`
-  2. `z3:non_throwing_exact_once` (`unsat`)
-  3. `real_toIO_non_throwing_resolve_and_reject`
-  4. `real_toIOLazy_non_throwing_and_laziness`
-- **Failing baseline checks (known bug):**
-  5. `z3:single_shot_at_most_once` (`sat`)
-  6. `z3:mutually_exclusive_ok_error` (`sat`)
-  7. `z3:exact_outcome_delivery` (`sat`)
-  8. `z3:no_unhandled_rejection_on_ok_throw` (`sat`)
-  9. `real_toIO_throwing_onDone_single_shot`
-  10. `real_toIOLazy_throwing_onDone_single_shot`
-  11. `real_exhaustive_matrix_8`
+**All 11 checks must stay `[PASS]` — any failure is a regression:**
+1. `code_to_model_sync` — confirms `src/js/Relude_Js_Promise.res` and `src/js/Relude_Js_Promise.res.mjs` match the modeled `settled`-guarded `toIO` and `Relude_IO.suspendIO` delegation in `toIOLazy`.
+2. `z3:single_shot_at_most_once` (`unsat`) — proves `ok_calls2 + err_calls2 <= 1` for all `outcome` × `ok_throws` × `err_throws`.
+3. `z3:mutually_exclusive_ok_error` (`unsat`) — proves `onDone` is never called with both `Ok` and `Error`.
+4. `z3:exact_outcome_delivery` (`unsat`) — proves resolution delivers `(ok=1, err=0)` and rejection delivers `(ok=0, err=1)` regardless of whether `onDone` throws.
+5. `z3:non_throwing_exact_once` (`unsat`) — proves exact-once delivery for non-throwing `onDone`.
+6. `z3:no_unhandled_rejection_on_ok_throw` (`unsat`) — proves `.catch` settles cleanly without unhandled rejection when `onDone(Ok(v))` throws.
+7. `real_toIO_non_throwing_resolve_and_reject` — real compiled `.res.mjs` check for `toIO` resolve and reject.
+8. `real_toIOLazy_non_throwing_and_laziness` — real compiled `.res.mjs` check for `toIOLazy` laziness, resolve, and reject.
+9. `real_toIO_throwing_onDone_single_shot` — real compiled `.res.mjs` check confirming `toIO` invokes `onDone` once (`Ok`) with 0 unhandled rejections when `onDone(Ok(v))` throws.
+10. `real_toIOLazy_throwing_onDone_single_shot` — real compiled `.res.mjs` check confirming `toIOLazy` invokes `onDone` once (`Ok`) with 0 unhandled rejections when `onDone(Ok(v))` throws.
+11. `real_exhaustive_matrix_8` — all 8 combinations (`toIO`/`toIOLazy` × resolve/reject × throwing/non-throwing `onDone`) invoke `onDone` exactly once with the exact tag.
 
 ## Step 4: Update Verification and Move the Sync Commit
 
