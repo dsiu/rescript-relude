@@ -15,6 +15,7 @@
     "build": "rescript build",
     "watch": "rescript watch",
     "test": "jest",
+    "verify": "sh -c 'for f in verification/*/verify.mjs; do node \"$f\" || exit 1; done'",
     "coverage": "jest --coverage",
     "docs": "docsify serve ./docs",
     "cleanbisect": "rm bisect*.coverage || true",

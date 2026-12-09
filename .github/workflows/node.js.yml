@@ -26,3 +26,6 @@ jobs:
     - run: yarn install
     - run: yarn build
     - run: yarn test
+    - name: Install Z3
+      run: sudo apt-get update && sudo apt-get install -y z3
+    - run: yarn verify
