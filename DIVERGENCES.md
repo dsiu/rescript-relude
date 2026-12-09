@@ -91,3 +91,22 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names and types are unchanged.
 - **Formal verification:** `node verification/float-rounding-bounds/verify.mjs` (9/9 checks, Z3 `QF_FP` + Node; skill `.claude/skills/verify-float-rounding-bounds/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_Float_test.res` (3 tests: `bottom and top finite bounds`, `fractionalPart (large floats beyond 32-bit int range)`, and `round (negative non-half and large floats)`).
+
+---
+
+### 5. `Relude_Timer.repeatTimes`: Non-positive `times` guard, exception-safe counting/cleanup, and idempotent `cancel()`
+
+- **PR / Commits:** PR #5 (`e60f03c`, `945ada1`)
+- **Affected function:**
+  - `Relude_Timer.repeatTimes` ([src/Relude_Timer.res](src/Relude_Timer.res))
+- **Upstream & initial port behavior (verified against upstream `src/Relude_Timer.re:30-51` and pre-fix `src/Relude_Timer.res.mjs`):**
+  - `times <= 0` unconditionally scheduled `setInterval`; `callCount` incremented from `0` to `1`, so `callCount == times` was never reached and the interval leaked indefinitely.
+  - The interval callback invoked `f()` *before* incrementing `callCount` and checking `cancel()`; if `f()` threw an exception, the invocation was not counted and `cancel()` was skipped, allowing `f()` to run past `times` (or indefinitely).
+  - `cancel()` called `clearInterval` via `Relude_Option.forEach` without resetting `timerId := None`, causing repeated, post-completion, or re-entrant `cancel()` calls to invoke `clearInterval` redundantly on an already-cleared handle.
+- **New behavior in this port:**
+  - `times <= 0` returns a no-op cancel function `() => ()` without calling `setInterval`.
+  - `cancel()` clears the interval via `Relude_Option.forEach` and resets `timerId := None`.
+  - The interval callback increments `callCount` and checks `callCount.contents >= times` (calling `cancel()` when reached) *before* invoking `f()`, ensuring `f()` runs at most `max(0, times)` times and the interval is cleared even if `f()` throws or re-entrantly calls `cancel()`.
+- **Public signature impact:** None. Exported names and types (`delay`, `repeat`, `repeatTimes`) are unchanged.
+- **Formal verification:** `node verification/timer-repeat-times/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-timer-repeat-times/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Timer_test.res` (3 tests: non-positive `times`, throwing callback bounds/cleanup, and manual/re-entrant `cancel()`).

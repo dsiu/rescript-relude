@@ -26,15 +26,23 @@ Repeats a function every [delayMS] milliseconds, up to [times] times, and
 returns a function to cancel the repeat.
 ")
 let repeatTimes = (~delayMS: int, ~times: int, f: unit => unit): (unit => unit) => {
-  let timerId = ref(None)
-  let cancel = () => timerId.contents->(Relude_Option.forEach(x => clearInterval(x), _))
-  let callCount = ref(0)
-  timerId := Some(setInterval(() => {
-        f()
-        callCount := callCount.contents + 1
-        if callCount.contents == times {
-          cancel()
-        }
-      }, delayMS))
-  cancel
+  switch times <= 0 {
+  | true => () => ()
+  | false =>
+    let timerId = ref(None)
+    let cancel = () => {
+      timerId.contents->(Relude_Option.forEach(x => clearInterval(x), _))
+      timerId := None
+    }
+    let callCount = ref(0)
+    timerId := Some(setInterval(() => {
+          callCount := callCount.contents + 1
+          switch callCount.contents >= times {
+          | true => cancel()
+          | false => ()
+          }
+          f()
+        }, delayMS))
+    cancel
+  }
 }
