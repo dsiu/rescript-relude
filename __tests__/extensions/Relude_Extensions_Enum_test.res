@@ -264,11 +264,11 @@ describe("Relude_Extensions_BoundedEnum", () => {
   }
   describe("Relude_Extensions_BoundedEnum", () => {
     let show = Show.show
-    let parseOrd = inverseMapOrd(~ordA=module(Relude_String.Ord), show, ...)
-    let parseOrdBy = inverseMapOrdBy(Relude.String.compare, show, ...)
-    let parseEq = inverseMapEq(~eqA=module(Relude_String.Eq), show, ...)
-    let parseEqBy = inverseMapEqBy(Relude.String.eq, show, ...)
-    let parseString = inverseMapString(show, ...)
+    let parseOrd = inverseMapOrd(~ordA=module(Relude_String.Ord), show)
+    let parseOrdBy = inverseMapOrdBy(Relude.String.compare, show)
+    let parseEq = inverseMapEq(~eqA=module(Relude_String.Eq), show)
+    let parseEqBy = inverseMapEqBy(Relude.String.eq, show)
+    let parseString = inverseMapString(show)
 
     testAll(
       "inverseMapOrd",
@@ -390,5 +390,42 @@ describe("Relude_Extensions_BoundedEnum", () => {
         ))
       },
     )
+
+    test("inverseMap* stages lookup construction once per handle", () => {
+      let runCounted = create => {
+        let calls = ref(0)
+        let countedShow = m => {
+          calls := calls.contents + 1
+          show(m)
+        }
+        let lookup = create(countedShow)
+        let afterStage = calls.contents
+        let r1 = lookup("Jan")
+        let r2 = lookup("Dec")
+        let r3 = lookup("invalid")
+        let afterLookups = calls.contents
+        (afterStage, afterLookups, r1, r2, r3)
+      }
+
+      let ordRes = runCounted(f => inverseMapOrd(~ordA=module(Relude_String.Ord), f))
+      let ordByRes = runCounted(f => inverseMapOrdBy(Relude.String.compare, f))
+      let eqRes = runCounted(f => inverseMapEq(~eqA=module(Relude_String.Eq), f))
+      let eqByRes = runCounted(f => inverseMapEqBy(Relude.String.eq, f))
+      let strRes = runCounted(f => inverseMapString(f))
+
+      let upper = inverseMapString(m => String.toUpperCase(show(m)))
+      let lower = inverseMapString(m => String.toLowerCase(show(m)))
+      let isolation = (upper("JAN"), upper("jan"), lower("jan"), lower("JAN"))
+
+      let expected = (12, 12, Some(Jan), Some(Dec), None)
+      expect((ordRes, ordByRes, eqRes, eqByRes, strRes, isolation))->toEqual((
+        expected,
+        expected,
+        expected,
+        expected,
+        expected,
+        (Some(Jan), None, Some(Jan), None),
+      ))
+    })
   })
 })
