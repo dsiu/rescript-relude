@@ -73,6 +73,44 @@ describe("Js.Promise", () => {
     )
   )
 
+  testAsync("toIO invokes onDone once when onDone(Ok) throws", finish => {
+    let calls = ref(list{})
+    Promise.resolve(42)
+    ->Relude_Js_Promise.toIO
+    ->(
+      IO.unsafeRunAsync(
+        x =>
+          switch x {
+          | Ok(value) =>
+            calls := list{`Ok(${Int.toString(value)})`, ...calls.contents}
+            JsError.throwWithMessage("onDone boom")
+          | Error(_) => calls := list{"Error", ...calls.contents}
+          },
+        _,
+      )
+    )
+    let _ = setTimeout(() => finish(expect(calls.contents)->toEqual(list{"Ok(42)"})), 10)
+  })
+
+  testAsync("toIOLazy invokes onDone once when onDone(Ok) throws", finish => {
+    let calls = ref(list{})
+    (() => Promise.resolve(42))
+    ->Relude_Js_Promise.toIOLazy
+    ->(
+      IO.unsafeRunAsync(
+        x =>
+          switch x {
+          | Ok(value) =>
+            calls := list{`Ok(${Int.toString(value)})`, ...calls.contents}
+            JsError.throwWithMessage("onDone lazy boom")
+          | Error(_) => calls := list{"Error", ...calls.contents}
+          },
+        _,
+      )
+    )
+    let _ = setTimeout(() => finish(expect(calls.contents)->toEqual(list{"Ok(42)"})), 10)
+  })
+
   testPromise("fromIOWithResult success", () =>
     Relude_IO.pure(42)
     ->Relude_Js_Promise.fromIOWithResult

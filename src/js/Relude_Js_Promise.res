@@ -10,24 +10,26 @@ eagerly executed, so using [toIO] with an already-constructed and running
 [Js.Promise] will not suspend the side effects.
 ")
 let toIO: 'a. promise<'a> => Relude_IO.t<'a, exn> = promise =>
-  Relude_IO.async(onDone =>
+  Relude_IO.async(onDone => {
+    let settled = ref(false)
+    let finish = result =>
+      switch settled.contents {
+      | true => Promise.resolve()
+      | false =>
+        settled := true
+        Promise.resolve(onDone(result))
+      }
     promise
-    ->(Promise.then(v => Promise.resolve(onDone(Ok(v)))))
-    ->(Promise.catch(e => Promise.resolve(onDone(Error(e)))))
+    ->Promise.then(v => finish(Ok(v)))
+    ->Promise.catch(e => finish(Error(e)))
     ->ignore
-  )
+  })
 
 @ocaml.doc("
 Lifts a lazily-executed [Js.Promise] into a [Relude.IO].
 ")
 let toIOLazy: 'a. (unit => promise<'a>) => Relude_IO.t<'a, exn> = runPromise =>
-  Relude_IO.async(onDone => {
-    let promise = runPromise()
-    promise
-    ->(Promise.then(v => Promise.resolve(onDone(Ok(v)))))
-    ->(Promise.catch(e => Promise.resolve(onDone(Error(e)))))
-    ->ignore
-  })
+  Relude_IO.suspendIO(() => runPromise()->toIO)
 
 // TODO: not sure how best to handle exn/Js.Exn.t/Js.Promise.error below...
 // open to suggestions/ideas

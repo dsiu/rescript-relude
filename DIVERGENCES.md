@@ -275,3 +275,21 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported `BoundedEnum: Relude_Interface.BOUNDED_ENUM with type t = t` module signature (`toEnum: int => option<t>`) and `fromInt: int => t` are unchanged.
 - **Formal verification:** `node verification/ordering-to-enum-bijection/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-ordering-to-enum-bijection/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_Ordering_test.res` (`Ordering` `fromInt`/`toInt` and `Ordering BoundedEnum` `cardinality`, `fromEnum`, `toEnum`, and `toEnum(fromEnum(x))` round-trip).
+
+---
+
+### 16. `Relude_Js_Promise.toIO` and `toIOLazy`: Guarantee single-shot `onDone` callback when `onDone(Ok(v))` throws (upstream bug fix)
+
+- **PR / Commits:** `fix/js-promise-to-io-single-shot` (`9bf4619`)
+- **Affected functions:**
+  - `Relude_Js_Promise.toIO` ([src/js/Relude_Js_Promise.res](src/js/Relude_Js_Promise.res))
+  - `Relude_Js_Promise.toIOLazy` ([src/js/Relude_Js_Promise.res](src/js/Relude_Js_Promise.res))
+- **Upstream & initial port behavior (verified against upstream `relude/src/js/Relude_Js_Promise.re:15-38` and pre-fix `src/js/Relude_Js_Promise.res.mjs`):**
+  - Both `toIO` and `toIOLazy` chained `promise->Promise.then(v => Promise.resolve(onDone(Ok(v))))->Promise.catch(e => Promise.resolve(onDone(Error(e))))->ignore`.
+  - When a promise resolved and `onDone(Ok(v))` threw an exception, the `.then` promise rejected with that exception and the chained `.catch` intercepted it, invoking `onDone(Error(e))` a second time and violating `Relude_IO.async`'s single-shot callback contract.
+- **New behavior in this port:**
+  - `toIO` guards `onDone` with a `settled = ref(false)` state flag inside a local `finish` helper using exhaustive `switch settled.contents` so `onDone` is invoked at most once (never both `Ok` and `Error`), and `.catch` settles cleanly (`Promise.resolve()`) when `onDone(Ok(v))` throws.
+  - `toIOLazy` delegates to `Relude_IO.suspendIO(() => runPromise()->toIO)`, preserving lazy thunk evaluation and inheriting the same single-shot guarantee without duplication.
+- **Public signature impact:** None. Exported names (`toIO`, `toIOLazy`, `fromIOWithResult`, `fromIO`, `fromIOExn`, `fromIOJsExn`) and types are unchanged.
+- **Formal verification:** `node verification/js-promise-to-io-single-shot/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-js-promise-to-io-single-shot/SKILL.md`).
+- **Regression tests:** `__tests__/js/Relude_Js_Promise_test.res` (`toIO invokes onDone once when onDone(Ok) throws`, `toIOLazy invokes onDone once when onDone(Ok) throws`).
