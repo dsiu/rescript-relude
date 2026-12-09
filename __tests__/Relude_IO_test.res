@@ -4163,14 +4163,65 @@ describe("IO debounce", () => {
 
     Jest.useFakeTimers()
     let result = ref(None)
-    IO.debounce(~intervalMs=100, x => IO.pure(x * 2), 21)->IO.unsafeRunAsync(
-      res => result := Some(res),
-      _,
-    )
+    let debounced = IO.debounce(~intervalMs=100, x => IO.pure(x * 2))
+    debounced(21)->IO.unsafeRunAsync(res => result := Some(res), _)
     Jest.advanceTimersByTime(100)
     Jest.useRealTimers()
 
     expect((sameRef, diffRef, result.contents))->toEqual((true, false, Some(Ok(Some(42)))))
+  })
+
+  test("debounce cancels prior rapid calls and isolates independent handles", () => {
+    Jest.useFakeTimers()
+    let executed = ref(list{})
+    let debounced = IO.debounce(~intervalMs=100, x =>
+      IO.suspend(() => {
+        executed := list{x, ...executed.contents}
+        x * 10
+      })
+    )
+
+    let r1 = ref(None)
+    let r2 = ref(None)
+    let r3 = ref(None)
+    let r4 = ref(None)
+
+    debounced(1)->IO.unsafeRunAsync(res => r1 := Some(res), _)
+    Jest.advanceTimersByTime(30)
+    debounced(2)->IO.unsafeRunAsync(res => r2 := Some(res), _)
+    Jest.advanceTimersByTime(30)
+    debounced(3)->IO.unsafeRunAsync(res => r3 := Some(res), _)
+    Jest.advanceTimersByTime(100)
+
+    debounced(4)->IO.unsafeRunAsync(res => r4 := Some(res), _)
+    Jest.advanceTimersByTime(100)
+
+    let d1 = IO.debounce(~intervalMs=100, x => IO.pure(x + 1))
+    let d2 = IO.debounce(~intervalMs=100, x => IO.pure(x + 2))
+    let rd1 = ref(None)
+    let rd2 = ref(None)
+    d1(10)->IO.unsafeRunAsync(res => rd1 := Some(res), _)
+    d2(20)->IO.unsafeRunAsync(res => rd2 := Some(res), _)
+    Jest.advanceTimersByTime(100)
+    Jest.useRealTimers()
+
+    expect((
+      r1.contents,
+      r2.contents,
+      r3.contents,
+      r4.contents,
+      executed.contents,
+      rd1.contents,
+      rd2.contents,
+    ))->toEqual((
+      Some(Ok(None)),
+      Some(Ok(None)),
+      Some(Ok(Some(30))),
+      Some(Ok(Some(40))),
+      list{4, 3},
+      Some(Ok(Some(11))),
+      Some(Ok(Some(22))),
+    ))
   })
 
   // TODO: need to use fake timers
@@ -4182,15 +4233,10 @@ describe("IO debounce", () => {
     let timeIntervals = ref(list{getTimestamp()})
     let intervalMs = 100
     let areTimestampsSpacedCorrectly = (x1, x2) => x2 -. x1 >= intervalMs->float_of_int
-    let debouncedIO =
-      IO.debounce(
-        ~intervalMs,
-        () => {
-          timeIntervals := list{getTimestamp(), ...timeIntervals.contents}
-          IO.pure()
-        },
-        ...
-      )
+    let debouncedIO = IO.debounce(~intervalMs, () => {
+      timeIntervals := list{getTimestamp(), ...timeIntervals.contents}
+      IO.pure()
+    })
 
     let checkNonRunIO = IO.unsafeRunAsync(
       Result.fold(
@@ -4240,16 +4286,10 @@ describe("IO debounce", () => {
     let intervalMs = 100
     let areTimestampsSpacedCorrectly = (x1, x2) => x2 -. x1 >= intervalMs->float_of_int
 
-    let debouncedIO =
-      IO.debounce(
-        ~immediate=true,
-        ~intervalMs,
-        () => {
-          timeIntervals := list{getTimestamp(), ...timeIntervals.contents}
-          IO.pure()
-        },
-        ...
-      )
+    let debouncedIO = IO.debounce(~immediate=true, ~intervalMs, () => {
+      timeIntervals := list{getTimestamp(), ...timeIntervals.contents}
+      IO.pure()
+    })
 
     debouncedIO()->IO.unsafeRunAsync(ignore, _)
 
@@ -4285,20 +4325,71 @@ describe("IO debounce", () => {
 })
 
 describe("IO throttle", () => {
+  test("throttle suppresses calls within intervalMs and isolates independent handles", () => {
+    Jest.useFakeTimers()
+    let executed = ref(list{})
+    let throttled = IO.throttle(~intervalMs=100, x =>
+      IO.suspend(() => {
+        executed := list{x, ...executed.contents}
+        x * 10
+      })
+    )
+
+    let r1 = ref(None)
+    let r2 = ref(None)
+    let r3 = ref(None)
+    let r4 = ref(None)
+
+    throttled(1)->IO.unsafeRunAsync(res => r1 := Some(res), _)
+    Jest.advanceTimersByTime(40)
+    throttled(2)->IO.unsafeRunAsync(res => r2 := Some(res), _)
+    Jest.advanceTimersByTime(40)
+    throttled(3)->IO.unsafeRunAsync(res => r3 := Some(res), _)
+    Jest.advanceTimersByTime(20)
+    throttled(4)->IO.unsafeRunAsync(res => r4 := Some(res), _)
+    Jest.advanceTimersByTime(100)
+
+    let t1 = IO.throttle(~intervalMs=100, x => IO.pure(x + 1))
+    let t2 = IO.throttle(~intervalMs=100, x => IO.pure(x + 2))
+    let rt1 = ref(None)
+    let rt2 = ref(None)
+    let rt1Suppressed = ref(None)
+    t1(10)->IO.unsafeRunAsync(res => rt1 := Some(res), _)
+    t2(20)->IO.unsafeRunAsync(res => rt2 := Some(res), _)
+    t1(30)->IO.unsafeRunAsync(res => rt1Suppressed := Some(res), _)
+    Jest.advanceTimersByTime(100)
+    Jest.useRealTimers()
+
+    expect((
+      r1.contents,
+      r2.contents,
+      r3.contents,
+      r4.contents,
+      executed.contents,
+      rt1.contents,
+      rt2.contents,
+      rt1Suppressed.contents,
+    ))->toEqual((
+      Some(Ok(Some(10))),
+      Some(Ok(None)),
+      Some(Ok(None)),
+      Some(Ok(Some(40))),
+      list{4, 1},
+      Some(Ok(Some(11))),
+      Some(Ok(Some(22))),
+      Some(Ok(None)),
+    ))
+  })
+
   // TODO: need to use fake timers
   Skip.testAsync("throttle", onDone => {
     let getTimestamp = () => Date.make()->Date.getTime
     let timeIntervals = ref(list{getTimestamp()})
     let intervalMs = 100
-    let throttledIO =
-      IO.throttle(
-        ~intervalMs,
-        () => {
-          timeIntervals := list{getTimestamp(), ...timeIntervals.contents}
-          IO.pure()
-        },
-        ...
-      )
+    let throttledIO = IO.throttle(~intervalMs, () => {
+      timeIntervals := list{getTimestamp(), ...timeIntervals.contents}
+      IO.pure()
+    })
 
     throttledIO()->IO.unsafeRunAsync(ignore, _)
 

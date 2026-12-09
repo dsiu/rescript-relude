@@ -1331,8 +1331,7 @@ let debounce: 'r 'a 'e. (
   ~immediate: bool=?,
   ~intervalMs: int=?,
   'r => t<'a, 'e>,
-  'r,
-) => t<option<'a>, 'e> = (~immediate=false, ~intervalMs=150, io, a) => {
+) => 'r => t<option<'a>, 'e> = (~immediate=false, ~intervalMs=150, io) => {
   let currentlyDebouncedIO = ref(None)
   let startDebouncedIO = () => {
     let debouncedIO = delay(intervalMs)
@@ -1347,7 +1346,7 @@ let debounce: 'r 'a 'e. (
     }, _)
   }
 
-  let f = a => {
+  a => {
     let immediatelyRanIO = switch (immediate, currentlyDebouncedIO.contents) {
     | (true, None) =>
       suspendIO(() => a->io->map(Relude_Option_Instances.pure, _))->Relude_Option_Instances.pure
@@ -1367,8 +1366,6 @@ let debounce: 'r 'a 'e. (
 
     immediatelyRanIO->Relude_Option_Base.getOrElse(debouncedIO, _)
   }
-
-  f(a)
 }
 
 @ocaml.doc("
@@ -1387,10 +1384,9 @@ let throttledIoLog = IO.throttled(ioLog);
 \"This message will also not get logged\" |> throttledIoLog |> IO.unsafeRunAsync(ignore);
 ]}
 ")
-let throttle: 'r 'a 'e. (~intervalMs: int=?, 'r => t<'a, 'e>, 'r) => t<option<'a>, 'e> = (
+let throttle: 'r 'a 'e. (~intervalMs: int=?, 'r => t<'a, 'e>) => 'r => t<option<'a>, 'e> = (
   ~intervalMs=150,
   io,
-  r,
 ) => {
   let currentlyThrottled = ref(false)
   let startThrottle = () => {
@@ -1398,14 +1394,13 @@ let throttle: 'r 'a 'e. (~intervalMs: int=?, 'r => t<'a, 'e>, 'r) => t<option<'a
     setTimeout(() => currentlyThrottled := false, intervalMs)->ignore
   }
 
-  let f = a =>
-    if currentlyThrottled.contents {
-      None->pure
-    } else {
+  a =>
+    switch currentlyThrottled.contents {
+    | true => None->pure
+    | false =>
       startThrottle()
       a->io->map(Relude_Option_Instances.pure, _)
     }
-  f(r)
 }
 
 module Bifunctor: BIFUNCTOR with type t<'a, 'e> = t<'a, 'e> = {

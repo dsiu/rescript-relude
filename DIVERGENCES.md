@@ -143,3 +143,22 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names and types are unchanged.
 - **Formal verification:** `node verification/io-debounce-equality/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-io-debounce-equality/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_IO_test.res` (`debounce uses physical equality without throwing on functional Async tokens`).
+
+---
+
+### 8. `Relude_IO.debounce` and `Relude_IO.throttle`: Stage uncurried signatures to preserve per-handle `ref` state (v12-port bug fix)
+
+- **PR / Commits:** `fix/io-debounce-throttle-staging` (`2d8678e`, PR 2 of 3 in the `Relude_IO.debounce`/`throttle` stack)
+- **Affected functions:**
+  - `Relude_IO.debounce` ([src/Relude_IO.res](src/Relude_IO.res))
+  - `Relude_IO.throttle` ([src/Relude_IO.res](src/Relude_IO.res))
+- **Initial v12 port behavior (diverging from upstream `relude/src/Relude_IO.re:1508-1586`):**
+  - ReScript v12 uncurried mode collapsed the final `'r` argument into the outer parameter list (`(~immediate=?, ~intervalMs=?, 'r => t<'a, 'e>, 'r) => t<option<'a>, 'e>` and `(~intervalMs=?, 'r => t<'a, 'e>, 'r) => t<option<'a>, 'e>`), freshly allocating `currentlyDebouncedIO = ref(None)` / `currentlyThrottled = ref(false)` and invoking `f(a)` / `f(r)` on every call. Consequently, `debounce` never cancelled prior calls and `throttle` never throttled subsequent calls.
+- **New behavior in this port (restores upstream staged-handle semantics):**
+  - Both functions are staged to return `'r => t<option<'a>, 'e>`:
+    - `debounce: 'r 'a 'e. (~immediate: bool=?, ~intervalMs: int=?, 'r => t<'a, 'e>) => 'r => t<option<'a>, 'e>`
+    - `throttle: 'r 'a 'e. (~intervalMs: int=?, 'r => t<'a, 'e>) => 'r => t<option<'a>, 'e>`
+  - Mutable `ref` state is allocated once per debounced/throttled handle (`let debounced = IO.debounce(io)` / `let throttled = IO.throttle(io)`), matching upstream Relude's documented and tested usage.
+- **Public signature impact:** Intentional user-approved v12 uncurried signature change from flat `(..., io, a) => t<option<'a>, 'e>` to staged `(..., io) => 'r => t<option<'a>, 'e>` (restoring upstream curried partial-application semantics).
+- **Formal verification:** `node verification/io-debounce-throttle-staging/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-io-debounce-throttle-staging/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_IO_test.res` (`debounce cancels prior rapid calls and isolates independent handles`, `throttle suppresses calls within intervalMs and isolates independent handles`).
