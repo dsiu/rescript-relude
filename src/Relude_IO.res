@@ -1339,7 +1339,7 @@ let debounce: 'r 'a 'e. (
     currentlyDebouncedIO := debouncedIO->Relude_Option_Instances.pure
     debouncedIO->map(() => {
       let shouldRunIO =
-        currentlyDebouncedIO.contents->Relude_Option_Base.fold(false, \"=="(debouncedIO, ...), _)
+        currentlyDebouncedIO.contents->Relude_Option_Base.fold(false, x => debouncedIO === x, _)
       if shouldRunIO {
         currentlyDebouncedIO := None
       }
