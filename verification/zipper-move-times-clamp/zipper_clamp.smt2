@@ -1,10 +1,10 @@
 ; Formal SMT-LIB2 model of Relude_SequenceZipper and Relude_TreeZipper move*TimesWithClamp
-; Source (pre-fix baseline at commit 6ad545b):
-;   - src/Relude_SequenceZipper.res:616-624 (compiled to src/Relude_SequenceZipper.res.mjs:336-343)
+; Source (sync commit 687b52f):
+;   - src/Relude_SequenceZipper.res:616-630 (compiled to src/Relude_SequenceZipper.res.mjs:336-349)
 ;     * moveLeftTimesWithClamp
 ;     * moveRightTimesWithClamp
-;   - src/Relude_TreeZipper.res:314-317, 368-371, 429-432, 482-485
-;     (compiled to src/Relude_TreeZipper.res.mjs:189-192, 235-238, 290-293, 340-343)
+;   - src/Relude_TreeZipper.res:314-321, 372-379, 437-444, 494-501
+;     (compiled to src/Relude_TreeZipper.res.mjs:189-195, 238-244, 296-302, 349-355)
 ;     * moveLeftTimesWithClamp
 ;     * moveRightTimesWithClamp
 ;     * moveUpTimesWithClamp
@@ -21,57 +21,55 @@
 (set-logic QF_LIA)
 
 ; ============================================================================
-; Pre-fix implementation (commit 6ad545b):
+; Fixed implementation (sync commit 687b52f):
 ;
 ; SequenceZipper (len >= 1, 0 <= pos < len):
-;   moveLeftTimes(times, z):
-;     if times < 0 => None
-;     else if times == 0 => Some(z)
-;     else => moveLeft(z)->flatMap(moveLeftTimes(times - 1, _))
 ;   moveLeftTimesWithClamp(times, z):
-;     moveLeftTimes(times, z)->getOrElseLazy(() => moveStart(z))
+;     switch times <= 0 {
+;     | true => z
+;     | false => moveLeftTimes(times, z)->getOrElseLazy(() => moveStart(z))
+;     }
 ;   moveRightTimesWithClamp(times, z):
-;     moveRightTimes(times, z)->getOrElseLazy(() => moveEnd(z))
+;     switch times <= 0 {
+;     | true => z
+;     | false => moveRightTimes(times, z)->getOrElseLazy(() => moveEnd(z))
+;     }
 ;
 ; TreeZipper (dist >= 0 available steps to boundary in each direction):
-;   move{Left,Right,Up,Down}Times(times, zipper):
-;     if times < 0 => None
-;     else if times == 0 => Some(zipper)
-;     else => move*(zipper)->flatMap(move*Times(times - 1, _))
 ;   move{Left,Right,Up,Down}TimesWithClamp(times, zipper):
-;     move*Times(times, zipper)->getOrElseLazy(() => move*To{Start,End,Top,Bottom}(zipper))
-;
-; BUG: When times < 0, move*Times returns None, so getOrElseLazy falls back to
-; the far boundary (position 0 / len - 1 / dist steps) instead of 0 moves.
+;     switch times <= 0 {
+;     | true => zipper
+;     | false => move*Times(times, zipper)->getOrElseLazy(() => move*To*(zipper))
+;     }
 ; ============================================================================
 
 (define-fun seq_left_times_some ((times Int) (pos Int)) Bool
   (and (>= times 0) (<= times pos)))
 
 (define-fun seq_left_clamp_pos ((times Int) (pos Int)) Int
-  (ite (seq_left_times_some times pos) (- pos times) 0))
+  (ite (<= times 0) pos (ite (seq_left_times_some times pos) (- pos times) 0)))
 
 (define-fun seq_right_times_some ((times Int) (pos Int) (len Int)) Bool
   (and (>= times 0) (<= times (- (- len 1) pos))))
 
 (define-fun seq_right_clamp_pos ((times Int) (pos Int) (len Int)) Int
-  (ite (seq_right_times_some times pos len) (+ pos times) (- len 1)))
+  (ite (<= times 0) pos (ite (seq_right_times_some times pos len) (+ pos times) (- len 1))))
 
 (define-fun tree_times_some ((times Int) (dist Int)) Bool
   (and (>= times 0) (<= times dist)))
 
 ; Steps moved toward boundary for each of the 4 TreeZipper directions:
 (define-fun tree_left_clamp_steps ((times Int) (dist Int)) Int
-  (ite (tree_times_some times dist) times dist))
+  (ite (<= times 0) 0 (ite (tree_times_some times dist) times dist)))
 
 (define-fun tree_right_clamp_steps ((times Int) (dist Int)) Int
-  (ite (tree_times_some times dist) times dist))
+  (ite (<= times 0) 0 (ite (tree_times_some times dist) times dist)))
 
 (define-fun tree_up_clamp_steps ((times Int) (dist Int)) Int
-  (ite (tree_times_some times dist) times dist))
+  (ite (<= times 0) 0 (ite (tree_times_some times dist) times dist)))
 
 (define-fun tree_down_clamp_steps ((times Int) (dist Int)) Int
-  (ite (tree_times_some times dist) times dist))
+  (ite (<= times 0) 0 (ite (tree_times_some times dist) times dist)))
 
 ; ============================================================================
 ; CHECK 1: seq_left_clamp_non_positive

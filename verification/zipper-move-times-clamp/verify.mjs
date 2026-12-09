@@ -3,11 +3,11 @@
  * Formal verification suite for Relude_SequenceZipper and Relude_TreeZipper
  * move*TimesWithClamp clamping semantics.
  *
- * Sync commit: 6ad545b (pre-fix baseline on rescript-v12)
+ * Sync commit: 687b52f (fix(zipper): no-op on non-positive times in move*TimesWithClamp)
  * Covers:
- *   - src/Relude_SequenceZipper.res:616-624 (compiled to src/Relude_SequenceZipper.res.mjs:336-343)
- *   - src/Relude_TreeZipper.res:314-317, 368-371, 429-432, 482-485
- *     (compiled to src/Relude_TreeZipper.res.mjs:189-192, 235-238, 290-293, 340-343)
+ *   - src/Relude_SequenceZipper.res:616-630 (compiled to src/Relude_SequenceZipper.res.mjs:336-349)
+ *   - src/Relude_TreeZipper.res:314-321, 372-379, 437-444, 494-501
+ *     (compiled to src/Relude_TreeZipper.res.mjs:189-195, 238-244, 296-302, 349-355)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).
  * Exit code: 0 if all checks pass, 1 if any check fails.
@@ -152,41 +152,59 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     }
   }
 
-  // Pre-fix baseline checks: SequenceZipper delegates directly to move*Times -> getOrElseLazy(moveStart/moveEnd)
-  const seqLeftRes = seqRes.match(/let moveLeftTimesWithClamp:[\s\S]*?\n\n/);
-  if (!seqLeftRes || !seqLeftRes[0].includes("moveLeftTimes(times, z)->(Relude_Option.getOrElseLazy(() => moveStart(z), _))") || seqLeftRes[0].includes("times <= 0")) {
-    syncIssues.push("SequenceZipper.moveLeftTimesWithClamp (.res) no longer matches pre-fix baseline (update zipper_clamp.smt2!)");
-  }
-  const seqRightRes = seqRes.match(/let moveRightTimesWithClamp:[\s\S]*?\n\n/);
-  if (!seqRightRes || !seqRightRes[0].includes("moveRightTimes(times, z)->(Relude_Option.getOrElseLazy(() => moveEnd(z), _))") || seqRightRes[0].includes("times <= 0")) {
-    syncIssues.push("SequenceZipper.moveRightTimesWithClamp (.res) no longer matches pre-fix baseline (update zipper_clamp.smt2!)");
+  // Post-fix checks: SequenceZipper guards `switch times <= 0` returning `z`
+  for (const [fn, fallback] of [
+    ["moveLeftTimesWithClamp", "moveStart(z)"],
+    ["moveRightTimesWithClamp", "moveEnd(z)"],
+  ]) {
+    const resRe = new RegExp(`let ${fn}:[\\s\\S]*?\\n    \\}`);
+    const resMatch = seqRes.match(resRe);
+    if (
+      !resMatch ||
+      !resMatch[0].includes("switch times <= 0") ||
+      !resMatch[0].includes("| true => z") ||
+      !resMatch[0].includes(fallback)
+    ) {
+      syncIssues.push(`SequenceZipper.${fn} (.res) does not match fixed model (update zipper_clamp.smt2!)`);
+    }
+    const mjsRe = new RegExp(`let ${fn} = [\\s\\S]*?\\n  \\};`);
+    const mjsMatch = seqMjs.match(mjsRe);
+    if (
+      !mjsMatch ||
+      !mjsMatch[0].includes("if (times <= 0)") ||
+      !mjsMatch[0].includes("return z;") ||
+      !mjsMatch[0].includes(fallback)
+    ) {
+      syncIssues.push(`SequenceZipper.${fn} (.res.mjs) does not match fixed model (update zipper_clamp.smt2!)`);
+    }
   }
 
-  const seqLeftMjs = seqMjs.match(/let moveLeftTimesWithClamp = [\s\S]*?\n  \};/);
-  if (!seqLeftMjs || seqLeftMjs[0].includes("times <= 0")) {
-    syncIssues.push("SequenceZipper.moveLeftTimesWithClamp (.res.mjs) no longer matches pre-fix baseline (update zipper_clamp.smt2!)");
-  }
-  const seqRightMjs = seqMjs.match(/let moveRightTimesWithClamp = [\s\S]*?\n  \};/);
-  if (!seqRightMjs || seqRightMjs[0].includes("times <= 0")) {
-    syncIssues.push("SequenceZipper.moveRightTimesWithClamp (.res.mjs) no longer matches pre-fix baseline (update zipper_clamp.smt2!)");
-  }
-
-  // Pre-fix baseline checks: TreeZipper delegates directly to move*Times -> getOrElseLazy(move*To*)
+  // Post-fix checks: TreeZipper guards `switch times <= 0` returning `zipper`
   for (const [fn, fallback] of [
     ["moveLeftTimesWithClamp", "moveLeftToStart"],
     ["moveRightTimesWithClamp", "moveRightToEnd"],
     ["moveUpTimesWithClamp", "moveUpToTop"],
     ["moveDownTimesWithClamp", "moveDownToBottom"],
   ]) {
-    const resRe = new RegExp(`let ${fn}:[\\s\\S]*?\\n\\n`);
+    const resRe = new RegExp(`let ${fn}:[\\s\\S]*?\\n  \\}`);
     const resMatch = treeRes.match(resRe);
-    if (!resMatch || !resMatch[0].includes(fallback) || resMatch[0].includes("times <= 0")) {
-      syncIssues.push(`TreeZipper.${fn} (.res) no longer matches pre-fix baseline (update zipper_clamp.smt2!)`);
+    if (
+      !resMatch ||
+      !resMatch[0].includes("switch times <= 0") ||
+      !resMatch[0].includes("| true => zipper") ||
+      !resMatch[0].includes(fallback)
+    ) {
+      syncIssues.push(`TreeZipper.${fn} (.res) does not match fixed model (update zipper_clamp.smt2!)`);
     }
     const mjsRe = new RegExp(`function ${fn}\\([\\s\\S]*?\\n\\}`);
     const mjsMatch = treeMjs.match(mjsRe);
-    if (!mjsMatch || !mjsMatch[0].includes(fallback) || mjsMatch[0].includes("times <= 0")) {
-      syncIssues.push(`TreeZipper.${fn} (.res.mjs) no longer matches pre-fix baseline (update zipper_clamp.smt2!)`);
+    if (
+      !mjsMatch ||
+      !mjsMatch[0].includes("if (times <= 0)") ||
+      !mjsMatch[0].includes("return zipper;") ||
+      !mjsMatch[0].includes(fallback)
+    ) {
+      syncIssues.push(`TreeZipper.${fn} (.res.mjs) does not match fixed model (update zipper_clamp.smt2!)`);
     }
   }
 
@@ -195,7 +213,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "src/Relude_SequenceZipper.{res,res.mjs} and src/Relude_TreeZipper.{res,res.mjs} match modeled pre-fix baseline"
+      ? "src/Relude_SequenceZipper.{res,res.mjs} and src/Relude_TreeZipper.{res,res.mjs} match modeled implementations"
       : syncIssues.join("; ")
   );
 }

@@ -16,16 +16,16 @@ description: "Formally verify Relude_SequenceZipper (moveLeftTimesWithClamp, mov
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `6ad545b` (pre-fix baseline on `rescript-v12`)
+- **Sync commit:** `687b52f` (`fix(zipper): no-op on non-positive times in move*TimesWithClamp`)
 - **Covered source files and functions:**
   - `src/Relude_SequenceZipper.res` (compiled to `src/Relude_SequenceZipper.res.mjs`, inherited by `Relude_ListZipper` and `Relude_ArrayZipper`):
-    - `moveLeftTimesWithClamp` (`src/Relude_SequenceZipper.res:616-617`)
-    - `moveRightTimesWithClamp` (`src/Relude_SequenceZipper.res:623-624`)
+    - `moveLeftTimesWithClamp` (`src/Relude_SequenceZipper.res:616-620`, compiled `src/Relude_SequenceZipper.res.mjs:336-342`)
+    - `moveRightTimesWithClamp` (`src/Relude_SequenceZipper.res:626-630`, compiled `src/Relude_SequenceZipper.res.mjs:343-349`)
   - `src/Relude_TreeZipper.res` (compiled to `src/Relude_TreeZipper.res.mjs`, also used by `moveOnceBy` / `moveBy`):
-    - `moveLeftTimesWithClamp` (`src/Relude_TreeZipper.res:314-317`)
-    - `moveRightTimesWithClamp` (`src/Relude_TreeZipper.res:368-371`)
-    - `moveUpTimesWithClamp` (`src/Relude_TreeZipper.res:429-432`)
-    - `moveDownTimesWithClamp` (`src/Relude_TreeZipper.res:482-485`)
+    - `moveLeftTimesWithClamp` (`src/Relude_TreeZipper.res:314-321`, compiled `src/Relude_TreeZipper.res.mjs:189-195`)
+    - `moveRightTimesWithClamp` (`src/Relude_TreeZipper.res:372-379`, compiled `src/Relude_TreeZipper.res.mjs:238-244`)
+    - `moveUpTimesWithClamp` (`src/Relude_TreeZipper.res:437-444`, compiled `src/Relude_TreeZipper.res.mjs:296-302`)
+    - `moveDownTimesWithClamp` (`src/Relude_TreeZipper.res:494-501`, compiled `src/Relude_TreeZipper.res.mjs:349-355`)
 - **Verification artifacts:**
   - `verification/zipper-move-times-clamp/zipper_clamp.smt2` — Z3 SMT-LIB2 (`QF_LIA`) model checking clamping invariants for `SequenceZipper` and all 4 directions of `TreeZipper`
   - `verification/zipper-move-times-clamp/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, Z3 model checks, and real-code checks against compiled `Relude_ListZipper.res.mjs`, `Relude_ArrayZipper.res.mjs`, and `Relude_TreeZipper.res.mjs`)
@@ -35,7 +35,7 @@ description: "Formally verify Relude_SequenceZipper (moveLeftTimesWithClamp, mov
 Run:
 
 ```bash
-git diff 6ad545b -- src/Relude_SequenceZipper.res src/Relude_TreeZipper.res
+git diff 687b52f -- src/Relude_SequenceZipper.res src/Relude_TreeZipper.res
 ```
 
 If the diff touches any `move*TimesWithClamp` function, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -54,22 +54,20 @@ Requirements: `z3` and `node`. Runtime is under 1 second.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Baseline at sync commit `6ad545b` (6 PASS, 5 FAIL — pre-fix red baseline)
+### Baseline at sync commit `687b52f` (11 PASS, 0 FAIL)
 
-**Passing checks (6):**
-1. `code_to_model_sync` — confirms source and compiled JS match the modeled pre-fix baseline.
-2. `z3:seq_left_clamp_in_bounds_and_overshoot` (`unsat`)
-3. `z3:seq_right_clamp_in_bounds_and_overshoot` (`unsat`)
-4. `z3:tree_clamp_in_bounds_and_overshoot` (`unsat`)
-5. `real_seq_clamp_non_negative`
-6. `real_tree_clamp_non_negative`
-
-**Failing checks (5 — real upstream bug):**
-1. `z3:seq_left_clamp_non_positive` (`sat`) — negative `times` jumps to start (`0`) instead of staying at `pos`.
-2. `z3:seq_right_clamp_non_positive` (`sat`) — negative `times` jumps to end (`len - 1`) instead of staying at `pos`.
-3. `z3:tree_clamp_non_positive` (`sat`) — negative `times` jumps `dist` steps to boundary instead of `0`.
-4. `real_seq_clamp_negative` — `ListZipper` and `ArrayZipper` jump to start/end on negative `times`.
-5. `real_tree_clamp_negative` — `TreeZipper` jumps to boundary on negative `times`.
+**Passing checks (11):**
+1. `code_to_model_sync` — confirms `src/Relude_SequenceZipper.{res,res.mjs}` and `src/Relude_TreeZipper.{res,res.mjs}` match the modeled implementations.
+2. `z3:seq_left_clamp_non_positive` (`unsat`) — proved for all `len >= 1`, `0 <= pos < len`, `times <= 0`: `moveLeftTimesWithClamp` is a no-op.
+3. `z3:seq_left_clamp_in_bounds_and_overshoot` (`unsat`) — proved for all `len >= 1`, `0 <= pos < len`, `times >= 0`: clamps cleanly to `max(0, pos - times)`.
+4. `z3:seq_right_clamp_non_positive` (`unsat`) — proved for all `len >= 1`, `0 <= pos < len`, `times <= 0`: `moveRightTimesWithClamp` is a no-op.
+5. `z3:seq_right_clamp_in_bounds_and_overshoot` (`unsat`) — proved for all `len >= 1`, `0 <= pos < len`, `times >= 0`: clamps cleanly to `min(len - 1, pos + times)`.
+6. `z3:tree_clamp_non_positive` (`unsat`) — proved for all `dist >= 0`, `times <= 0`: all 4 `TreeZipper` `move*TimesWithClamp` functions perform `0` moves.
+7. `z3:tree_clamp_in_bounds_and_overshoot` (`unsat`) — proved for all `dist >= 0`, `times >= 0`: all 4 `TreeZipper` `move*TimesWithClamp` functions move `min(times, dist)` steps.
+8. `real_seq_clamp_non_negative` — 504/504 `ListZipper` & `ArrayZipper` non-negative cases clamped accurately.
+9. `real_seq_clamp_negative` — 420/420 `ListZipper` & `ArrayZipper` negative cases returned zipper unchanged.
+10. `real_tree_clamp_non_negative` — 16/16 `TreeZipper` non-negative cases clamped accurately.
+11. `real_tree_clamp_negative` — 40/40 `TreeZipper` negative cases (all 4 functions + `moveOnceBy` `#*WithClamp`) returned zipper unchanged.
 
 ### Telling a Real Bug from a Modeling Error
 
