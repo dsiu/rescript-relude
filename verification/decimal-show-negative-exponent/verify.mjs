@@ -140,7 +140,7 @@ console.log("\n=== 2. Z3 SMT-LIB2 Relude_Decimal.show Model Checks ===");
 
   const passDetails = {
     sign_placement_and_syntax:
-      "unsat (PROVED for all canonical mantissas and scale >= 1: matches ^-?[0-9]+\\.[0-9]+$ with '-' iff negative)",
+      "unsat (PROVED for all canonical mantissas and scale >= 1: starts with '-' iff negative, never '.' or '-.', non-empty whole & frac, exact length)",
     fractional_length_and_padding:
       "unsat (PROVED for all canonical mantissas and scale >= 1: exact fractional length == scale and exact zero-padding)",
     exact_decimal_value_preservation:

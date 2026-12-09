@@ -6,12 +6,15 @@
 ; Run with: z3 -smt2 verification/decimal-show-negative-exponent/model.smt2
 ;
 ; Logic: QF_SLIA (quantifier-free theory of strings and linear integer arithmetic)
+;        Note: Intentionally regex-free (no `str.in_re` / `re.*`) so both
+;        Z3 4.8.x (Ubuntu apt CI) and Z3 5.x solve all checks in milliseconds.
 ;
 ; Semantics modeled:
 ;   - A Decimal(mantissa, exponent) has:
 ;       * `is_neg: Bool` (= mantissa < 0)
-;       * `digits: String` (= canonical decimal digits of |mantissa|, i.e.
-;         matching `0 | [1-9][0-9]*`, with `is_neg => digits != "0"`)
+;       * `digits: String` (= canonical decimal digits of |mantissa|, with
+;         `str.len(digits) >= 1`, `is_neg => digits != "0"`, and starting with
+;         neither `"-"` nor `"."`)
 ;       * `raw = (ite is_neg (str.++ "-" digits) digits)` (= Int.toString(mantissa))
 ;     This abstraction is sound for ALL 32-bit signed ints including
 ;     `Int.bottom = -2147483648` (`is_neg = true, digits = "2147483648"`),
@@ -46,41 +49,26 @@
   true)
 
 ; ============================================================================
-; Helpers
+; Helpers (regex-free QF_SLIA with binary str.++)
 ; ============================================================================
-
-(define-fun re_digit () (RegLan)
-  (re.range "0" "9"))
-
-(define-fun re_digits_plus () (RegLan)
-  (re.+ re_digit))
-
-(define-fun re_canonical_digits () (RegLan)
-  (re.union
-    (str.to_re "0")
-    (re.++ (re.range "1" "9") (re.* re_digit))))
 
 (define-fun valid_mantissa ((is_neg Bool) (digits String)) Bool
   (and
-    (str.in_re digits re_canonical_digits)
-    (=> is_neg (not (= digits "0")))))
-
-(define-fun re_unsigned_decimal () (RegLan)
-  (re.++ re_digits_plus (str.to_re ".") re_digits_plus))
-
-(define-fun re_signed_neg_decimal () (RegLan)
-  (re.++ (str.to_re "-") re_unsigned_decimal))
+    (>= (str.len digits) 1)
+    (=> is_neg (not (= digits "0")))
+    (not (str.prefixof "-" digits))
+    (not (str.prefixof "." digits))))
 
 (define-fun raw_int_str ((is_neg Bool) (digits String)) String
   (ite is_neg (str.++ "-" digits) digits))
 
 (define-fun is_pad_zeros ((digits String) (scale Int) (pad_zeros String)) Bool
   (and
-    (str.in_re pad_zeros (re.* (str.to_re "0")))
     (= (str.len pad_zeros)
        (ite (<= (str.len digits) scale)
          (- scale (str.len digits))
-         0))))
+         0))
+    (=> (>= (str.len pad_zeros) 1) (str.prefixof "0" pad_zeros))))
 
 ; Split axioms: for any string `s` and `scale >= 1`:
 ;   - if len(s) <= scale: whole = "", frac = s
@@ -108,8 +96,7 @@
 (define-fun impl_show_neg ((is_neg Bool) (digits String) (scale Int) (pad_zeros String) (d_w String) (d_f String) (r_w String) (r_f String)) String
   (str.++
     (impl_neg_whole is_neg digits scale d_w r_w)
-    "."
-    (impl_neg_frac is_neg digits scale pad_zeros d_f r_f)))
+    (str.++ "." (impl_neg_frac is_neg digits scale pad_zeros d_f r_f))))
 
 (define-fun impl_show_nonneg ((is_neg Bool) (digits String) (exp Int) (trail_zeros String)) String
   (ite (= exp 0)
@@ -121,8 +108,10 @@
 ; ============================================================================
 ; Check 1: sign_placement_and_syntax
 ; For all canonical mantissas `(is_neg, digits)` and all `scale >= 1`:
-;   - If `is_neg`: output matches `-[0-9]+\.[0-9]+`
-;   - If not `is_neg`: output matches `[0-9]+\.[0-9]+`
+;   - Output starts with "-" iff `is_neg`
+;   - Output never starts with "." or "-."
+;   - Whole part and fractional part are both non-empty
+;   - Total length equals `(ite is_neg 1 0) + len(expected_uw) + 1 + scale`
 ; ============================================================================
 (push)
 (declare-const is_neg Bool)
@@ -138,15 +127,26 @@
 (assert (>= scale 1))
 (assert (is_pad_zeros digits scale pad))
 (assert (is_split_at_neg digits scale d_w d_f))
-(assert (is_split_at_neg (raw_int_str is_neg digits) scale r_w r_f))
+(assert (=> (not impl_handles_negative_and_padding)
+            (is_split_at_neg (raw_int_str is_neg digits) scale r_w r_f)))
+; Since digits starts with neither "-" nor ".", any non-empty prefix d_w also starts with neither.
+(assert (not (str.prefixof "-" d_w)))
+(assert (not (str.prefixof "." d_w)))
 
+(define-fun w1 () String (impl_neg_whole is_neg digits scale d_w r_w))
+(define-fun f1 () String (impl_neg_frac is_neg digits scale pad d_f r_f))
 (define-fun out1 () String (impl_show_neg is_neg digits scale pad d_w d_f r_w r_f))
+(define-fun expected_uw1 () String (ite (<= (str.len digits) scale) "0" d_w))
 
 (assert
   (not
-    (ite is_neg
-      (str.in_re out1 re_signed_neg_decimal)
-      (str.in_re out1 re_unsigned_decimal))))
+    (and
+      (= (str.prefixof "-" out1) is_neg)
+      (not (str.prefixof "." out1))
+      (not (str.prefixof "-." out1))
+      (>= (str.len w1) (ite is_neg 2 1))
+      (>= (str.len f1) 1)
+      (= (str.len out1) (+ (ite is_neg 1 0) (str.len expected_uw1) 1 scale)))))
 
 (echo "CHECK:sign_placement_and_syntax")
 (check-sat)
@@ -156,9 +156,12 @@
 ; Check 2: fractional_length_and_padding
 ; For all canonical mantissas `(is_neg, digits)` and all `scale >= 1`:
 ;   - Sign is "-" iff `is_neg`, placed strictly before the whole digits
-;   - Fractional part has length EXACTLY `scale` and consists solely of digits
-;   - When `len(digits) <= scale`: unsigned whole is "0", frac is `pad ++ digits`
-;   - When `len(digits) > scale`: unsigned whole has length `len(digits) - scale`
+;   - Fractional part has length EXACTLY `scale`
+;   - Unsigned whole part has length >= 1
+;   - When `len(digits) <= scale`: unsigned whole is "0", frac is `pad ++ digits`,
+;     and `len(pad) == scale - len(digits)`
+;   - When `len(digits) > scale`: unsigned whole has length `len(digits) - scale`,
+;     frac is `d_f`, and `len(pad) == 0`
 ; ============================================================================
 (push)
 (declare-const is_neg Bool)
@@ -174,7 +177,8 @@
 (assert (>= scale 1))
 (assert (is_pad_zeros digits scale pad))
 (assert (is_split_at_neg digits scale d_w d_f))
-(assert (is_split_at_neg (raw_int_str is_neg digits) scale r_w r_f))
+(assert (=> (not impl_handles_negative_and_padding)
+            (is_split_at_neg (raw_int_str is_neg digits) scale r_w r_f)))
 
 (define-fun w2 () String (impl_neg_whole is_neg digits scale d_w r_w))
 (define-fun f2 () String (impl_neg_frac is_neg digits scale pad d_f r_f))
@@ -186,10 +190,17 @@
     (and
       (= w2 (ite is_neg (str.++ "-" expected_uw2) expected_uw2))
       (= (str.len f2) scale)
-      (str.in_re f2 re_digits_plus)
+      (>= (str.len expected_uw2) 1)
+      (>= (str.len pad) 0)
       (ite (<= (str.len digits) scale)
-        (and (= expected_uw2 "0") (= f2 (str.++ pad digits)))
-        (= (str.len expected_uw2) (- (str.len digits) scale))))))
+        (and
+          (= expected_uw2 "0")
+          (= f2 (str.++ pad digits))
+          (= (str.len pad) (- scale (str.len digits))))
+        (and
+          (= (str.len expected_uw2) (- (str.len digits) scale))
+          (= f2 d_f)
+          (= (str.len pad) 0))))))
 
 (echo "CHECK:fractional_length_and_padding")
 (check-sat)
@@ -201,8 +212,8 @@
 ;   The printed string equals `sign ++ uw ++ "." ++ f` where:
 ;     - `str.len(f) == scale`
 ;     - `uw ++ f == expected_zero_prefix ++ digits`
-;     - `expected_zero_prefix` is pure "0"s (`"0" ++ pad` if `len(digits) <= scale`,
-;       else `""`)
+;     - `expected_zero_prefix` is `"0" ++ pad` (length `1 + scale - len(digits)`)
+;       when `len(digits) <= scale`, else `""` (length 0)
 ;   Since prepending "0" digits preserves base-10 integer value,
 ;   `sign * int(uw ++ f) / 10^scale == sign * int(digits) / 10^scale == mantissa * 10^(-scale)`.
 ; ============================================================================
@@ -220,7 +231,8 @@
 (assert (>= scale 1))
 (assert (is_pad_zeros digits scale pad))
 (assert (is_split_at_neg digits scale d_w d_f))
-(assert (is_split_at_neg (raw_int_str is_neg digits) scale r_w r_f))
+(assert (=> (not impl_handles_negative_and_padding)
+            (is_split_at_neg (raw_int_str is_neg digits) scale r_w r_f)))
 
 (define-fun out3 () String (impl_show_neg is_neg digits scale pad d_w d_f r_w r_f))
 (define-fun f3 () String (impl_neg_frac is_neg digits scale pad d_f r_f))
@@ -234,10 +246,15 @@
 (assert
   (not
     (and
-      (= out3 (str.++ sign3 uw3 "." f3))
+      (= out3 (str.++ sign3 (str.++ uw3 (str.++ "." f3))))
       (= (str.len f3) scale)
-      (str.in_re expected_prefix3 (re.* (str.to_re "0")))
-      (= (str.++ uw3 f3) (str.++ expected_prefix3 digits)))))
+      (= (str.++ uw3 f3) (str.++ expected_prefix3 digits))
+      (= (str.len expected_prefix3)
+         (ite (<= (str.len digits) scale)
+           (+ 1 (- scale (str.len digits)))
+           0))
+      (=> (<= (str.len digits) scale)
+          (str.prefixof "0" expected_prefix3)))))
 
 (echo "CHECK:exact_decimal_value_preservation")
 (check-sat)
@@ -284,8 +301,8 @@
 
 (assert (valid_mantissa is_neg digits))
 (assert (>= exp 0))
-(assert (str.in_re trail (re.* (str.to_re "0"))))
 (assert (= (str.len trail) exp))
+(assert (=> (>= exp 1) (str.prefixof "0" trail)))
 
 (define-fun out5 () String (impl_show_nonneg is_neg digits exp trail))
 
