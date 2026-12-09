@@ -115,7 +115,13 @@ module BoundedEnum: Relude_Interface.BOUNDED_ENUM with type t = t = {
   include Bounded
   include (Enum: Relude_Interface.ENUM with type t := t)
   let cardinality = 3
-  let toEnum = i => Some(fromInt(i))
+  let toEnum = i =>
+    switch i {
+    | -1 => Some(#less_than)
+    | 0 => Some(#equal_to)
+    | 1 => Some(#greater_than)
+    | _ => None
+    }
   let fromEnum = toInt
 }
 include Relude_Extensions_BoundedEnum.BoundedEnumExtensions(BoundedEnum)
