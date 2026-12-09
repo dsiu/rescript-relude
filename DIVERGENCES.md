@@ -239,3 +239,24 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names and types (`'a. (int, t<'a>) => t<'a>`) are unchanged.
 - **Formal verification:** `node verification/zipper-move-times-clamp/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-zipper-move-times-clamp/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_ListZipper_test.res` (`moveLeftTimesWithClamp and moveRightTimesWithClamp non-positive times`, covering `ListZipper` and `ArrayZipper`) and `__tests__/Relude_TreeZipper_test.res` (`move*TimesWithClamp non-positive times`, covering all 4 functions and `moveOnceBy` `#*WithClamp`).
+
+---
+
+### 14. `Relude_Extensions_BoundedEnum.inverseMap*`: Stage uncurried signatures to build lookup structures once per handle (v12-port bug fix)
+
+- **PR / Commits:** `fix/bounded-enum-inverse-map-staging` (`801f513`)
+- **Affected functions:**
+  - `Relude_Extensions_BoundedEnum.BoundedEnumExtensions.inverseMapEqBy`, `inverseMapEq`, `inverseMapOrdBy`, `inverseMapOrd`, and `inverseMapString` ([src/extensions/Relude_Extensions_BoundedEnum.res](src/extensions/Relude_Extensions_BoundedEnum.res), inherited by `Relude_Bool`, `Relude_Ordering`, and `Relude_Unit`)
+- **Initial v12 port behavior (diverging from upstream `relude/src/extensions/Relude_Extensions_BoundedEnum.re:59-182`):**
+  - ReScript v12 uncurried mode collapsed the final lookup key `a`/`str` into the outer parameter list (`(..., eToA, a) => option<E.t>`), so every lookup call re-enumerated `upFromIncludingAsList(E.bottom)`, re-evaluated `eToA` for every enum element, and rebuilt `lookupList` or re-instantiated `Map.Make(...)` + `lookupMap` from scratch (turning promised O(log n) / O(n) staged lookups into repeated O(n log n) / O(n) work).
+- **New behavior in this port (restores upstream staged lookup semantics):**
+  - All five functions are staged to return an explicit lookup closure `a => option<E.t>` (or `string => option<E.t>` for `inverseMapString`):
+    - `inverseMapEqBy: type a. ((a, a) => bool, E.t => a) => a => option<E.t>`
+    - `inverseMapEq: type a. (~eqA: module(BsBastet.Interface.EQ with type t = a), E.t => a) => a => option<E.t>`
+    - `inverseMapOrdBy: type a. ((a, a) => BsBastet.Interface.ordering, E.t => a) => a => option<E.t>`
+    - `inverseMapOrd: type a. (~ordA: module(BsBastet.Interface.ORD with type t = a), E.t => a) => a => option<E.t>`
+    - `inverseMapString: (E.t => string) => string => option<E.t>`
+  - Lookup structures (`lookupList` and `Map.Make` + `lookupMap`) are constructed once when creating the lookup handle (`let parse = inverseMapString(show)`), with 0 `eToA` or `E.succ` calls during subsequent lookups (`parse("Jan")`).
+- **Public signature impact:** Intentional user-approved v12 uncurried signature change from flat `(..., eToA, a) => option<E.t>` to staged `(..., eToA) => a => option<E.t>` (restoring upstream curried partial-application semantics, consistent with PR #8).
+- **Formal verification:** `node verification/bounded-enum-inverse-map-staging/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-bounded-enum-inverse-map-staging/SKILL.md`).
+- **Regression tests:** `__tests__/extensions/Relude_Extensions_Enum_test.res` (updated staged calls `inverseMap*` without `...` placeholders, plus `inverseMap* stages lookup construction once per handle`).
