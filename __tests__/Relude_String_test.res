@@ -140,8 +140,9 @@ describe("String", () => {
       Str.replaceFirst(~search="b", ~replaceWith="$$100", "abc"),
       Str.replaceFirst(~search="b", ~replaceWith="$`", "abc"),
       Str.replaceFirst(~search="b", ~replaceWith="$'", "abc"),
-      Str.replaceFirst(~search="in", ~replaceWith="$$ $& $` $'", "the rain in spain"),
-    ))->toEqual(("a$&c", "a$$100c", "a$`c", "a$'c", "the ra$$ $& $` $' in spain"))
+      Str.replaceFirst(~search="b", ~replaceWith="$1", "abc"),
+      Str.replaceFirst(~search="in", ~replaceWith="$$ $& $` $' $1", "the rain in spain"),
+    ))->toEqual(("a$&c", "a$$100c", "a$`c", "a$'c", "a$1c", "the ra$$ $& $` $' $1 in spain"))
   )
 
   test("replaceFirst edge cases and agreement with replaceEach", () =>
