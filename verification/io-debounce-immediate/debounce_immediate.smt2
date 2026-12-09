@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_IO.debounce(~immediate=true) cooldown timer
 ; Source:
-;   - src/Relude_IO.res:1330-1369 (pre-fix baseline at d069c12)
-;     Compiled JS: src/Relude_IO.res.mjs:1905-1962
+;   - src/Relude_IO.res:1330-1366 (sync commit c18372b)
+;     Compiled JS: src/Relude_IO.res.mjs:1905-1964
 ;
 ; Run with: z3 -smt2 verification/io-debounce-immediate/debounce_immediate.smt2
 ;
@@ -37,15 +37,15 @@
 (set-logic QF_LIA)
 
 ; ============================================================================
-; Current Implementation Under Verification (src/Relude_IO.res:1330-1369)
+; Current Implementation Under Verification (src/Relude_IO.res:1330-1366)
 ; ============================================================================
-; Pre-fix baseline (d069c12):
-;   Leading call builds `debouncedIO = startDebouncedIO()->flatMap(...)` and
-;   then discards it via `immediatelyRanIO->getOrElse(debouncedIO, _)`, so the
-;   cooldown timer is NEVER run (`false`).
+; Fixed implementation (commit c18372b):
+;   Leading (true, None) branch runs `startDebouncedIO()->unsafeRunAsync(ignore, _)`
+;   so the cooldown timer executes and resets `currentlyDebouncedIO := None`
+;   after `intervalMs` (`true`).
 
 (define-fun impl_runs_leading_cooldown () Bool
-  false)
+  true)
 
 ; ============================================================================
 ; State Transition Helpers
