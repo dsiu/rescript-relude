@@ -1,7 +1,7 @@
 # Formal Verification & Bug-Fix Progress
 
 **Last updated:** 2026-12-09
-**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PR #15 merge `0e565ac`)
+**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PRs #16–#17 merges `6253bfd`, `f79bdcb`)
 **Original Relude reference repo:** `/Users/dsiu/code/playground/relude`
 
 ---
@@ -22,9 +22,9 @@ Follow this exact workflow for every fix in subsequent sessions:
    - Never change a public signature without explicit user approval.
 6. **Mandatory verification gate:**
    - `yarn clean && yarn build && yarn test` — 0 compiler warnings, all Jest suites passing.
-   - `for f in verification/*/verify.mjs; do node "$f" || exit 1; done` — all formal verification suites passing.
+   - `yarn verify` (runs all `verification/*/verify.mjs` suites) — all formal verification suites passing.
    - Inspect compiled `.res.mjs` output on core module refactors.
-7. **Independent PR audit before merge:** Spawn an independent audit subagent to verify public signature parity, edge cases, Z3 model soundness (no weakened properties), empty sync diff, `AGENTS.md` compliance, no stray files committed, and green GitHub Actions `Node.js CI` (`build (22.x)` & `build (24.x)`).
+7. **Independent PR audit before merge:** Spawn an independent audit subagent to verify public signature parity, edge cases, Z3 model soundness (no weakened properties), empty sync diff, `AGENTS.md` compliance, no stray files committed, and green GitHub Actions `Node.js CI` (`build (22.x)`, `build (24.x)`, `build (26.x)`, including Z3 `yarn verify`).
 8. **Post-merge cleanup:** Merge PR into `rescript-v12`, switch back to `rescript-v12`, `git pull --ff-only origin rescript-v12`, and delete the local feature branch.
 
 ### Key Design Decisions Recorded
@@ -58,10 +58,14 @@ Follow this exact workflow for every fix in subsequent sessions:
 | [#13](https://github.com/dsiu/rescript-relude/pull/13) | `17aea0e` | `Relude_SequenceZipper` & `Relude_TreeZipper` `move*TimesWithClamp`: no-op (`times <= 0` guard) instead of clamping to far boundary on negative counts | Yes | `verification/zipper-move-times-clamp/verify.mjs` | 11/11 PASS |
 | [#15](https://github.com/dsiu/rescript-relude/pull/15) | `0e565ac` | `Relude_Extensions_BoundedEnum.inverseMap*`: staged uncurried signatures (`(...) => a => option<E.t>`) building `lookupList` / `Map.Make` once per handle (inherited by `Relude_{Bool,Ordering,Unit}`) | v12 port | `verification/bounded-enum-inverse-map-staging/verify.mjs` | 10/10 PASS |
 
-Current baseline on `rescript-v12` (`0e565ac`):
+Current baseline on `rescript-v12` (`f79bdcb`):
 - **Build:** 192/192 modules compiled, 0 warnings.
 - **Jest:** 47/47 suites passed (2431 passed, 9 skipped, 2440 total).
-- **Formal verifiers:** 150/150 checks passed across 14 suites.
+- **Formal verifiers:** 150/150 checks passed across 14 suites (`yarn verify`), all 14 `SKILL.md` sync-commit diffs empty.
+- **CI & Verification Infrastructure PRs Merged:**
+  - [#14](https://github.com/dsiu/rescript-relude/pull/14) (`b61443b`): Added Node.js `26.x` to GitHub Actions CI matrix.
+  - [#16](https://github.com/dsiu/rescript-relude/pull/16) (`6253bfd`): Added `yarn verify` script in `package.json` and Z3 installation + `yarn verify` gate in `.github/workflows/node.js.yml`.
+  - [#17](https://github.com/dsiu/rescript-relude/pull/17) (`f79bdcb`): Re-synced all 5 drifted formal verification suites (`verify-io-debounce-equality`, `verify-io-debounce-throttle-staging`, `verify-io-parallel-error`, `verify-bounded-enum-from-then-to`, `verify-zipper-mod-and-list-chunk`) to current HEAD.
 
 ---
 
