@@ -15,10 +15,10 @@ description: "Formally verify Relude_Option_Base.getOrThrow (src/option/Relude_O
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `6ad545b` (pre-fix baseline before fixing `Relude_Option_Base.getOrThrow`)
+- **Sync commit:** `15cf4c8` (`fix(option): throw on None in Relude_Option_Base.getOrThrow`)
 - **Covered source file and function:**
   - `src/option/Relude_Option_Base.res` (compiled to `src/option/Relude_Option_Base.res.mjs`):
-    - `getOrThrow` (`src/option/Relude_Option_Base.res:116-121`, compiled to `src/option/Relude_Option_Base.res.mjs:50-52`)
+    - `getOrThrow` (`src/option/Relude_Option_Base.res:116-121`, compiled to `src/option/Relude_Option_Base.res.mjs:51-53`)
 - **Verification artifacts:**
   - `verification/option-get-or-throw/option_get_or_throw.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_LIA`) model comparing `Option.getUnsafe` vs `Option.getOrThrow` across `None`, unboxed `Some(v)`, and nested boxed `Some(v)`
   - `verification/option-get-or-throw/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, Z3 model checks, and runtime checks against compiled `src/option/Relude_Option_Base.res.mjs`)
@@ -28,7 +28,7 @@ description: "Formally verify Relude_Option_Base.getOrThrow (src/option/Relude_O
 Run:
 
 ```bash
-git diff 6ad545b -- src/option/Relude_Option_Base.res
+git diff 15cf4c8 -- src/option/Relude_Option_Base.res
 ```
 
 If the diff touches `getOrThrow`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -47,10 +47,19 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node`. Runtime is under 2 seconds
 
 The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any check fails.
 
-### Pre-fix baseline at `6ad545b` (4 PASS, 6 FAIL — captures bugs)
+### Baseline at sync commit `15cf4c8` (10 PASS, 0 FAIL)
 
-- **Passing (4):** `code_to_model_sync`, `z3:some_unboxed_returns_value`, `z3:get_unsafe_vs_get_or_throw_divergence`, `real_some_returns_inner_value`.
-- **Failing (6):** `z3:none_must_throw`, `z3:some_nested_boxed_unboxes_value`, `z3:no_silent_undefined_leak`, `real_compiled_uses_stdlib_getOrThrow`, `real_nested_some_none_unboxes`, `real_none_throws_exception`.
+**All 10 checks pass (10 PASS, 0 FAIL):**
+1. `code_to_model_sync` — confirms `src/option/Relude_Option_Base.{res,res.mjs}` `getOrThrow` delegates to `Option.getOrThrow` / `Stdlib_Option.getOrThrow` with zero `Option.getUnsafe` calls.
+2. `z3:none_must_throw` (`unsat`) — proved: `getOrThrow(None)` always throws and never returns `undefined`.
+3. `z3:some_unboxed_returns_value` (`unsat`) — proved for all symbolic unboxed `Some(v)`: returns exact `v` without throwing.
+4. `z3:some_nested_boxed_unboxes_value` (`unsat`) — proved for all symbolic nested boxed `Some(v)` (e.g., `Some(None)`): unboxes via `Primitive_option.valFromOption` and returns exact `v`.
+5. `z3:no_silent_undefined_leak` (`unsat`) — proved for all option states: `getOrThrow` never silently leaks `undefined` as `'a`.
+6. `z3:get_unsafe_vs_get_or_throw_divergence` (`unsat`) — proved: `Option.getUnsafe` leaks `undefined` on `None` and fails to unbox nested `Some`, whereas `Option.getOrThrow` throws on `None` and unboxes nested `Some`.
+7. `real_compiled_uses_stdlib_getOrThrow` — compiled `getOrThrow` in `src/option/Relude_Option_Base.res.mjs` delegates to `Stdlib_Option.getOrThrow`.
+8. `real_some_returns_inner_value` — `getOrThrow` unwraps `Some(42)`, `Some(0)`, `Some("")`, `Some(false)`, and `Some(obj)` accurately without throwing.
+9. `real_nested_some_none_unboxes` — `getOrThrow(Some(None))` unboxes to `None` (`undefined`) and `getOrThrow(Some(Some(42)))` unboxes to `Some(42)`.
+10. `real_none_throws_exception` — `getOrThrow(None)` throws `Option.getOrThrow called for None value`.
 
 ### Telling a Real Bug from a Modeling Error
 

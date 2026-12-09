@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_Option_Base.getOrThrow unwrap contract
 ; Source:
-;   - src/option/Relude_Option_Base.res:116-121 (pre-fix baseline at 6ad545b)
-;     Compiled JS: src/option/Relude_Option_Base.res.mjs:50-52
+;   - src/option/Relude_Option_Base.res:116-121 (sync commit 15cf4c8)
+;     Compiled JS: src/option/Relude_Option_Base.res.mjs:51-53
 ;
 ; Run with: z3 -smt2 verification/option-get-or-throw/option_get_or_throw.smt2
 ;
@@ -78,22 +78,22 @@
 ; ============================================================================
 ; Current Implementation Under Verification (src/option/Relude_Option_Base.res:121)
 ; ============================================================================
-; Pre-fix baseline (at 6ad545b):
-;   let getOrThrow: 'a. option<'a> => 'a = o => Option.getUnsafe(o)
+; Fixed implementation (commit 15cf4c8):
+;   let getOrThrow: 'a. option<'a> => 'a = o => Option.getOrThrow(o)
 ; Compiles to:
-;   function getOrThrow(o) { return o; }
+;   function getOrThrow(o) { return Stdlib_Option.getOrThrow(o, undefined); }
 
 (define-fun impl_throws ((is_some Bool)) Bool
-  (get_unsafe_throws is_some))
+  (get_or_throw_throws is_some))
 
 (define-fun impl_returns_undefined ((is_some Bool)) Bool
-  (get_unsafe_returns_undefined is_some))
+  (get_or_throw_returns_undefined is_some))
 
 (define-fun impl_unboxes_correctly ((is_some Bool) (is_nested_boxed Bool)) Bool
-  (get_unsafe_unboxes_correctly is_some is_nested_boxed))
+  (get_or_throw_unboxes_correctly is_some is_nested_boxed))
 
 (define-fun impl_result ((is_some Bool) (val Int) (is_nested_boxed Bool)) Int
-  (get_unsafe_result is_some val is_nested_boxed))
+  (get_or_throw_result is_some val is_nested_boxed))
 
 ; ============================================================================
 ; Check 1: none_must_throw

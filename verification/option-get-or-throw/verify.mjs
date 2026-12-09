@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_Option_Base.getOrThrow.
  *
- * Sync commit: 6ad545b (pre-fix baseline; Option.getUnsafe silently returns undefined on None)
+ * Sync commit: 15cf4c8 (fix(option): throw on None in Relude_Option_Base.getOrThrow)
  * Covers:
- *   - src/option/Relude_Option_Base.res:116-121 (compiled to src/option/Relude_Option_Base.res.mjs:50-52)
+ *   - src/option/Relude_Option_Base.res:116-121 (compiled to src/option/Relude_Option_Base.res.mjs:51-53)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs module).
  * Exit code: 0 if all checks pass, 1 if any check fails.
@@ -59,19 +59,29 @@ console.log("=== 1. Code-to-Model Sync Check ===");
   const resLine = extractGetOrThrowRes(optionRes);
   if (!resLine) {
     syncIssues.push("let getOrThrow not found in src/option/Relude_Option_Base.res");
-  } else if (!resLine.includes("Option.getUnsafe(o)")) {
-    syncIssues.push(
-      `expected pre-fix baseline Option.getUnsafe(o) in src/option/Relude_Option_Base.res, found: ${resLine}`
-    );
+  } else {
+    if (resLine.includes("Option.getUnsafe")) {
+      syncIssues.push("getOrThrow (.res) still calls Option.getUnsafe instead of Option.getOrThrow");
+    }
+    if (!resLine.includes("Option.getOrThrow(o)")) {
+      syncIssues.push(
+        `expected Option.getOrThrow(o) in src/option/Relude_Option_Base.res, found: ${resLine}`
+      );
+    }
   }
 
   const mjsBody = extractGetOrThrowMjs(optionMjs);
   if (!mjsBody) {
     syncIssues.push("function getOrThrow not found in src/option/Relude_Option_Base.res.mjs");
-  } else if (!mjsBody.includes("return o;")) {
-    syncIssues.push(
-      `expected pre-fix baseline \`return o;\` in src/option/Relude_Option_Base.res.mjs, found: ${mjsBody}`
-    );
+  } else {
+    if (mjsBody.includes("return o;")) {
+      syncIssues.push("getOrThrow (.res.mjs) still uses unsafe identity `return o;`");
+    }
+    if (!mjsBody.includes("Stdlib_Option.getOrThrow")) {
+      syncIssues.push(
+        `expected Stdlib_Option.getOrThrow in src/option/Relude_Option_Base.res.mjs, found: ${mjsBody}`
+      );
+    }
   }
 
   record(
@@ -79,7 +89,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "src/option/Relude_Option_Base.{res,res.mjs} matches pre-fix baseline model (Option.getUnsafe / return o;)"
+      ? "src/option/Relude_Option_Base.{res,res.mjs} getOrThrow delegates to Option.getOrThrow / Stdlib_Option.getOrThrow with zero Option.getUnsafe calls"
       : syncIssues.join("; ")
   );
 }
