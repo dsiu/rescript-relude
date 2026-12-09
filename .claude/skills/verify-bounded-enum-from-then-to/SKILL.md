@@ -12,10 +12,10 @@ description: "Formally verify Relude_Extensions_BoundedEnum.fromThenToAsList (sr
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `bca0667` (`refactor(bounded-enum): use exhaustive switch on E.compare in fromThenToAsList`)
+- **Sync commit:** `801f513` (`fix(bounded-enum): stage inverseMap* to build lookup structures once per handle`)
 - **Covered source file and function:**
   - `src/extensions/Relude_Extensions_BoundedEnum.res` (compiled to `src/extensions/Relude_Extensions_BoundedEnum.res.mjs`):
-    - `BoundedEnumExtensions.fromThenToAsList` (`src/extensions/Relude_Extensions_BoundedEnum.res:12-46`, compiled to `src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-67`)
+    - `BoundedEnumExtensions.fromThenToAsList` (`src/extensions/Relude_Extensions_BoundedEnum.res:12-44`, compiled to `src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-77`)
 - **Verification artifacts:**
   - `verification/bounded-enum-from-then-to/bounded_enum.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_LIA`) model of the `fromThenToAsList` loop over 32-bit signed domains `[lo, hi]` with exact IEEE 754 float step arithmetic and 32-bit `Int.fromFloat` wraparound
   - `verification/bounded-enum-from-then-to/verify.mjs` — Standalone Node ESM runner (zero npm dependencies; runs code-to-model sync check, Z3 model checks, exhaustive 1,728-triple check on a guarded 12-element enum, and extreme 32-bit signed bounds check)
@@ -25,7 +25,7 @@ description: "Formally verify Relude_Extensions_BoundedEnum.fromThenToAsList (sr
 Run:
 
 ```bash
-git diff bca0667 -- src/extensions/Relude_Extensions_BoundedEnum.res
+git diff 801f513 -- src/extensions/Relude_Extensions_BoundedEnum.res
 ```
 
 If the diff touches `fromThenToAsList` (or `listAppend` used by it), run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -44,10 +44,10 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node` (tested with Node 26). Runt
 
 The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any check fails.
 
-### Baseline at sync commit `bca0667` (10 PASS, 0 FAIL)
+### Baseline at sync commit `801f513` (10 PASS, 0 FAIL)
 
 **All 10 checks must report `[PASS]`:**
-1. `code_to_model_sync` — confirms `src/extensions/Relude_Extensions_BoundedEnum.res` and `src/extensions/Relude_Extensions_BoundedEnum.res.mjs` match the modeled `startInt == finishInt`, `validDirection`, `stepFloat`, `nextFloat`, `withinBounds`, `E.toEnum(Int.fromFloat(nextFloat))`, and `List.reverse(nextAcc)` loop structure.
+1. `code_to_model_sync` — confirms `src/extensions/Relude_Extensions_BoundedEnum.res` and `src/extensions/Relude_Extensions_BoundedEnum.res.mjs` match the modeled `switch (E.compare(start, finish), E.compare(next, start))`, `stepFloat`, `nextFloat`, `isWithinBounds`, `E.toEnum(Int.fromFloat(nextFloat))`, and `List.reverse(nextAcc)` loop structure.
 2. `z3:termination_ranking` (`unsat`) — proved that whenever the loop continues, exact distance `|finishInt - nextInt'| < |finishInt - currentInt|` strictly decreases for all 32-bit signed domains and inputs.
 3. `z3:no_boundary_overshoot` (`unsat`) — proved that `withinBounds` prevents stepping past `finishInt` in either direction.
 4. `z3:direction_guard` (`unsat`) — proved that zero-step and wrong-direction inputs never enter the loop.

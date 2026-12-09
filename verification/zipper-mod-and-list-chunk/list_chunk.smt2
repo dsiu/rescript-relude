@@ -1,6 +1,6 @@
 ; Formal SMT-LIB2 model of Relude_List_Base.chunk recursion and termination
 ; Source:
-;   - src/list/Relude_List_Base.res:558-562 (sync commit b367e07)
+;   - src/list/Relude_List_Base.res:558-562 (sync commit 687b52f)
 ;     Compiled JS: src/list/Relude_List_Base.res.mjs:505-517
 ;
 ; Run with: z3 -smt2 verification/zipper-mod-and-list-chunk/list_chunk.smt2

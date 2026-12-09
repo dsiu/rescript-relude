@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_SequenceZipper.moveToIndexWithMod
 ; Source:
-;   - src/Relude_SequenceZipper.res:644-652 (sync commit b367e07)
-;     Compiled JS: src/Relude_SequenceZipper.res.mjs:357-362
+;   - src/Relude_SequenceZipper.res:650-658 (sync commit 687b52f)
+;     Compiled JS: src/Relude_SequenceZipper.res.mjs:363-368
 ;
 ; Run with: z3 -smt2 verification/zipper-mod-and-list-chunk/zipper_mod.smt2
 ;
@@ -33,7 +33,7 @@
       (and (> rem (- len)) (<= rem 0)))))
 
 ; ============================================================================
-; Current implementation (src/Relude_SequenceZipper.res:644-652):
+; Current implementation (src/Relude_SequenceZipper.res:650-658):
 ;   let moveToIndexWithMod = (target, z) => {
 ;     let len = length(z)
 ;     let rem = mod(target, len)

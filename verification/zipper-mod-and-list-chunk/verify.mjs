@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_SequenceZipper.moveToIndexWithMod and Relude_List_Base.chunk.
  *
- * Sync commit: b367e07 (fix(zipper,list): use Euclidean modulo in moveToIndexWithMod and guard size < 1 in List.chunk)
+ * Sync commit: 687b52f (fix(zipper): no-op on non-positive times in move*TimesWithClamp)
  * Covers:
- *   - src/Relude_SequenceZipper.res:644-652 (compiled to src/Relude_SequenceZipper.res.mjs:357-362)
+ *   - src/Relude_SequenceZipper.res:650-658 (compiled to src/Relude_SequenceZipper.res.mjs:363-368)
  *   - src/list/Relude_List_Base.res:558-562 (compiled to src/list/Relude_List_Base.res.mjs:505-517)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).

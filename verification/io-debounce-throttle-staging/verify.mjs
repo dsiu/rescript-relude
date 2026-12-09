@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_IO.debounce and Relude_IO.throttle staging.
  *
- * Sync commit: 2d8678e (fix(io): stage Relude_IO.debounce and throttle to preserve ref state across calls)
+ * Sync commit: c18372b (fix(io): run cooldown timer for Relude_IO.debounce(~immediate=true) leading calls)
  * Covers:
- *   - src/Relude_IO.res:1330-1404 (compiled to src/Relude_IO.res.mjs:1905-1990)
+ *   - src/Relude_IO.res:1330-1401 (compiled to src/Relude_IO.res.mjs:1905-1992)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs module).
  * Exit code: 0 if all checks pass, 1 if any check fails.

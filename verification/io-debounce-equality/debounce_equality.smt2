@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_IO.debounce token equality check
 ; Source:
-;   - src/Relude_IO.res:1330-1372 (sync commit 3bc0c11)
-;     Compiled JS: src/Relude_IO.res.mjs:1905-1960
+;   - src/Relude_IO.res:1330-1366 (sync commit c18372b)
+;     Compiled JS: src/Relude_IO.res.mjs:1905-1964
 ;
 ; Run with: z3 -smt2 verification/io-debounce-equality/debounce_equality.smt2
 ;
@@ -44,9 +44,9 @@
   (= id1 id2))
 
 ; ============================================================================
-; Current Implementation Under Verification (src/Relude_IO.res:1342)
+; Current Implementation Under Verification (src/Relude_IO.res:1341)
 ; ============================================================================
-; Fixed implementation (commit 3bc0c11):
+; Fixed implementation (introduced in 3bc0c11, verified at c18372b):
 ;   currentlyDebouncedIO.contents->Relude_Option_Base.fold(false, x => debouncedIO === x, _)
 ; Compiles to:
 ;   Relude_Option_Base.fold(false, x => debouncedIO === x, __x)

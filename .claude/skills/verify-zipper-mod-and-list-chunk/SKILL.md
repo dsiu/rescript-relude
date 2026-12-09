@@ -19,10 +19,10 @@ description: "Formally verify Relude_SequenceZipper.moveToIndexWithMod (src/Relu
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `b367e07` (`fix(zipper,list): use Euclidean modulo in moveToIndexWithMod and guard size < 1 in List.chunk`)
+- **Sync commit:** `687b52f` (`fix(zipper): no-op on non-positive times in move*TimesWithClamp`)
 - **Covered source files and functions:**
   - `src/Relude_SequenceZipper.res` (compiled to `src/Relude_SequenceZipper.res.mjs`):
-    - `moveToIndexWithMod` (`src/Relude_SequenceZipper.res:644-652`, compiled to `src/Relude_SequenceZipper.res.mjs:357-362`)
+    - `moveToIndexWithMod` (`src/Relude_SequenceZipper.res:650-658`, compiled to `src/Relude_SequenceZipper.res.mjs:363-368`)
   - `src/list/Relude_List_Base.res` (compiled to `src/list/Relude_List_Base.res.mjs`):
     - `chunk` (`src/list/Relude_List_Base.res:558-562`, compiled to `src/list/Relude_List_Base.res.mjs:505-517`)
 - **Verification artifacts:**
@@ -35,7 +35,7 @@ description: "Formally verify Relude_SequenceZipper.moveToIndexWithMod (src/Relu
 Run:
 
 ```bash
-git diff b367e07 -- src/Relude_SequenceZipper.res src/list/Relude_List_Base.res
+git diff 687b52f -- src/Relude_SequenceZipper.res src/list/Relude_List_Base.res
 ```
 
 If the diff touches `moveToIndexWithMod` or `chunk`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -54,7 +54,7 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node`. Runtime is under 2 seconds
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Baseline at sync commit `b367e07` (11 PASS, 0 FAIL)
+### Baseline at sync commit `687b52f` (11 PASS, 0 FAIL)
 
 **Passing checks (11):**
 1. `code_to_model_sync` — confirms `src/Relude_SequenceZipper.{res,res.mjs}` and `src/list/Relude_List_Base.{res,res.mjs}` match the modeled implementations.

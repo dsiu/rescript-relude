@@ -12,7 +12,7 @@ description: "Formally verify Relude_IO (src/Relude_IO.res) parallel join state 
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `b08accb` (`fix(io): guard parallel joins against duplicate callbacks and fix Apply error precedence`)
+- **Sync commit:** `c18372b` (`fix(io): run cooldown timer for Relude_IO.debounce(~immediate=true) leading calls`)
 - **Covered source file and functions:**
   - `src/Relude_IO.res` (compiled to `src/Relude_IO.res.mjs`):
     - `unsafeRunAsync` (`src/Relude_IO.res:359-393`)
@@ -32,7 +32,7 @@ description: "Formally verify Relude_IO (src/Relude_IO.res) parallel join state 
 Run:
 
 ```bash
-git diff b08accb -- src/Relude_IO.res
+git diff c18372b -- src/Relude_IO.res
 ```
 
 If the diff touches any of the covered functions above (or `Relude_Result.apply` in `src/Relude_Result.res`), run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -51,7 +51,7 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node` (tested with Node 26). Runt
 
 The suite runs 16 checks and exits `0` only when all 16 pass, or `1` when any check fails.
 
-### Baseline at sync commit `b08accb` (16 PASS, 0 FAIL)
+### Baseline at sync commit `c18372b` (16 PASS, 0 FAIL)
 
 **All 16 checks must stay `[PASS]` — any failure is a regression:**
 1. `code_to_model_sync` — confirms `src/Relude_IO.res` and `src/Relude_IO.res.mjs` match the modeled `refA`/`refB`/`refC`/`isDone` guards and `unsafeRunAsyncPar2` delegation in `catchErrorApply`, `flipApply`, and `summonErrorApply`.

@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_IO.debounce physical equality (`===`).
  *
- * Sync commit: 3bc0c11 (fix(io): use physical equality === in Relude_IO.debounce)
+ * Sync commit: c18372b (fix(io): run cooldown timer for Relude_IO.debounce(~immediate=true) leading calls)
  * Covers:
- *   - src/Relude_IO.res:1330-1372 (compiled to src/Relude_IO.res.mjs:1905-1960)
+ *   - src/Relude_IO.res:1330-1366 (compiled to src/Relude_IO.res.mjs:1905-1964)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs module).
  * Exit code: 0 if all checks pass, 1 if any check fails.

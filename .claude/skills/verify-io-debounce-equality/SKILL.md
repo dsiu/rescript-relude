@@ -7,7 +7,7 @@ description: "Formally verify Relude_IO.debounce (src/Relude_IO.res) uses physic
 
 ## Property & Harm
 
-- **Property:** Inside `Relude_IO.debounce` (`src/Relude_IO.res:1330-1372`), comparing the completing `debouncedIO = delay(intervalMs)` token against `currentlyDebouncedIO.contents` must:
+- **Property:** Inside `Relude_IO.debounce` (`src/Relude_IO.res:1330-1366`), comparing the completing `debouncedIO = delay(intervalMs)` token against `currentlyDebouncedIO.contents` must:
   1. Be total and never throw an exception on any `Async(onDone => ...)` IO token.
   2. Return `shouldRunIO = true` when `currentlyDebouncedIO.contents == Some(debouncedIO)` (identical object reference).
   3. Return `shouldRunIO = false` without throwing when `currentlyDebouncedIO.contents == Some(otherIO)` (a distinct superseding `delay(intervalMs)` token) or `None`.
@@ -15,10 +15,10 @@ description: "Formally verify Relude_IO.debounce (src/Relude_IO.res) uses physic
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `3bc0c11` (`fix(io): use physical equality === in Relude_IO.debounce`)
+- **Sync commit:** `c18372b` (`fix(io): run cooldown timer for Relude_IO.debounce(~immediate=true) leading calls`)
 - **Covered source file and function:**
   - `src/Relude_IO.res` (compiled to `src/Relude_IO.res.mjs`):
-    - `debounce` (`src/Relude_IO.res:1330-1372`, compiled to `src/Relude_IO.res.mjs:1905-1960`)
+    - `debounce` (`src/Relude_IO.res:1330-1366`, compiled to `src/Relude_IO.res.mjs:1905-1964`)
 - **Verification artifacts:**
   - `verification/io-debounce-equality/debounce_equality.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_LIA`) model comparing physical identity (`===`) vs structural equality (`Primitive_object.equal`) on functional `Async` tokens
   - `verification/io-debounce-equality/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, Z3 model checks, and runtime checks against compiled `src/Relude_IO.res.mjs`)
@@ -28,7 +28,7 @@ description: "Formally verify Relude_IO.debounce (src/Relude_IO.res) uses physic
 Run:
 
 ```bash
-git diff 3bc0c11 -- src/Relude_IO.res
+git diff c18372b -- src/Relude_IO.res
 ```
 
 If the diff touches `debounce`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -47,7 +47,7 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node`. Runtime is under 2 seconds
 
 The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any check fails.
 
-### Baseline at sync commit `3bc0c11` (10 PASS, 0 FAIL)
+### Baseline at sync commit `c18372b` (10 PASS, 0 FAIL)
 
 **All 10 checks pass (10 PASS, 0 FAIL):**
 1. `code_to_model_sync` — confirms `src/Relude_IO.{res,res.mjs}` `debounce` uses physical `===` with zero `Primitive_object.equal` calls.
@@ -65,7 +65,7 @@ The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any ch
 
 - **If `code_to_model_sync` fails:** `src/Relude_IO.res` or `src/Relude_IO.res.mjs` does not use physical `===` (or still calls `Primitive_object.equal`).
 - **If a `real_*` check fails:** Re-run `yarn build` first; if it still fails, inspect compiled `function debounce` in `src/Relude_IO.res.mjs`.
-- **If a `z3:*` check disagrees with `real_*`:** Ensure `impl_eq_throws` / `impl_eq_result` in `debounce_equality.smt2` matches the equality operator used in `src/Relude_IO.res:1342`, never weaken any property.
+- **If a `z3:*` check disagrees with `real_*`:** Ensure `impl_eq_throws` / `impl_eq_result` in `debounce_equality.smt2` matches the equality operator used in `src/Relude_IO.res:1341`, never weaken any property.
 
 ## Step 4: Update Verification and Move the Sync Commit
 
@@ -81,4 +81,4 @@ When an intended change modifies `Relude_IO.debounce`:
   - Z3 `QF_LIA` universal proofs over all symbolic token IDs and `Option` states for totality (no throw), exact token identity match, superseding token rejection, `None` rejection, and structural vs. physical equality divergence on functional `Async` values.
   - Real-code checks against compiled `src/Relude_IO.res.mjs` verifying absence of `Primitive_object.equal` in `debounce`, runtime behavior of `===` vs `Primitive_object.equal` on `IO.delay(100)`, and clean execution of `IO.debounce`.
 - **Left out (not covered by this suite):**
-  - Per-call `ref` allocation in uncurried v12 `debounce`/`throttle` (PR 2 of 3) and `~immediate=true` lock-up (PR 3 of 3).
+  - Per-handle `ref` staging in uncurried v12 `debounce`/`throttle` (covered by `verification/io-debounce-throttle-staging/verify.mjs`) and `~immediate=true` cooldown behavior (covered by `verification/io-debounce-immediate/verify.mjs`).
