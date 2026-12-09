@@ -1346,26 +1346,23 @@ let debounce: 'r 'a 'e. (
     }, _)
   }
 
-  a => {
-    let immediatelyRanIO = switch (immediate, currentlyDebouncedIO.contents) {
+  a =>
+    switch (immediate, currentlyDebouncedIO.contents) {
     | (true, None) =>
-      suspendIO(() => a->io->map(Relude_Option_Instances.pure, _))->Relude_Option_Instances.pure
+      startDebouncedIO()->unsafeRunAsync(ignore, _)
+      suspendIO(() => a->io->map(Relude_Option_Instances.pure, _))
     | (true, Some(_))
     | (false, None)
     | (false, Some(_)) =>
-      None
-    }
-    let debouncedIO =
       startDebouncedIO()->flatMap(
         shouldRunIO =>
-          shouldRunIO && immediatelyRanIO->Relude_Option_Base.isNone
-            ? a->io->map(Relude_Option_Instances.pure, _)
-            : None->pure,
+          switch shouldRunIO {
+          | true => a->io->map(Relude_Option_Instances.pure, _)
+          | false => None->pure
+          },
         _,
       )
-
-    immediatelyRanIO->Relude_Option_Base.getOrElse(debouncedIO, _)
-  }
+    }
 }
 
 @ocaml.doc("
