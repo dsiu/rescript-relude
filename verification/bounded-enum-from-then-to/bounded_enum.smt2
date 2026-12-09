@@ -1,6 +1,6 @@
 ; Formal SMT-LIB2 model of Relude_Extensions_BoundedEnum.fromThenToAsList
-; Source: src/extensions/Relude_Extensions_BoundedEnum.res:12-44 (sync commit bca0667)
-; Compiled JS: src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-67
+; Source: src/extensions/Relude_Extensions_BoundedEnum.res:12-44 (sync commit 801f513)
+; Compiled JS: src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-77
 ;
 ; Run with: z3 -smt2 verification/bounded-enum-from-then-to/bounded_enum.smt2
 ;
@@ -38,24 +38,24 @@
 
 ; ============================================================================
 ; Modeled implementation of fromThenToAsList
-; (src/extensions/Relude_Extensions_BoundedEnum.res:17-45):
-;   if startInt == finishInt { list{start} }
-;   else {
-;     let isForward = startInt < finishInt
-;     let validDirection = isForward ? nextInt > startInt : nextInt < startInt
-;     if !validDirection { list{} }
-;     else {
-;       let stepFloat = Float.fromInt(nextInt) -. Float.fromInt(startInt)
-;       let finishFloat = Float.fromInt(finishInt)
-;       let nextFloat = currentFloat +. stepFloat
-;       let withinBounds = isForward ? nextFloat <= finishFloat : nextFloat >= finishFloat
-;       Loop continues ONLY when:
-;         1. startInt != finishInt
-;         2. validDirection
-;         3. withinBounds
-;         4. E.toEnum(Int.fromFloat(nextFloat)) == Some(...)
-;     }
+; (src/extensions/Relude_Extensions_BoundedEnum.res:17-44):
+;   switch (E.compare(start, finish), E.compare(next, start)) {
+;   | (#equal_to, _) => list{start}
+;   | (#less_than, #greater_than) => run(nextFloat => nextFloat <= finishFloat)
+;   | (#greater_than, #less_than) => run(nextFloat => nextFloat >= finishFloat)
+;   | (#less_than, #less_than | #equal_to)
+;   | (#greater_than, #greater_than | #equal_to) => list{}
 ;   }
+;   Under the assumption that E.compare agrees with integer ordering on E.fromEnum:
+;     let stepFloat = Float.fromInt(nextInt) -. Float.fromInt(startInt)
+;     let finishFloat = Float.fromInt(finishInt)
+;     let nextFloat = currentFloat +. stepFloat
+;     let withinBounds = isForward ? nextFloat <= finishFloat : nextFloat >= finishFloat
+;     Loop continues ONLY when:
+;       1. startInt != finishInt
+;       2. validDirection ((startInt < finishInt && nextInt > startInt) || (startInt > finishInt && nextInt < startInt))
+;       3. withinBounds
+;       4. E.toEnum(Int.fromFloat(nextFloat)) == Some(...)
 ; ============================================================================
 
 (define-fun is_forward ((startInt Int) (finishInt Int)) Bool

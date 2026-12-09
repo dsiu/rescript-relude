@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_IO.debounce and Relude_IO.throttle staging
 ; Source:
-;   - src/Relude_IO.res:1330-1404 (sync commit 2d8678e)
-;     Compiled JS: src/Relude_IO.res.mjs:1905-1990
+;   - src/Relude_IO.res:1330-1401 (sync commit c18372b)
+;     Compiled JS: src/Relude_IO.res.mjs:1905-1992
 ;
 ; Run with: z3 -smt2 verification/io-debounce-throttle-staging/debounce_throttle_staging.smt2
 ;
@@ -38,9 +38,9 @@
 (set-logic QF_LIA)
 
 ; ============================================================================
-; Current Implementation Under Verification (src/Relude_IO.res:1330-1404)
+; Current Implementation Under Verification (src/Relude_IO.res:1330-1401)
 ; ============================================================================
-; Fixed implementation (commit 2d8678e):
+; Fixed implementation (introduced in 2d8678e, verified at c18372b):
 ;   debounce: (~immediate=?, ~intervalMs=?, 'r => t<'a, 'e>) => 'r => t<option<'a>, 'e>
 ;   throttle: (~intervalMs=?, 'r => t<'a, 'e>) => 'r => t<option<'a>, 'e>
 ; Staged closure-returning functions allocate `currentlyDebouncedIO` /

@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_Extensions_BoundedEnum.fromThenToAsList.
  *
- * Sync commit: bca0667 (refactor(bounded-enum): use exhaustive switch on E.compare in fromThenToAsList)
- * Covers: src/extensions/Relude_Extensions_BoundedEnum.res:12-46
- *         (compiled to src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-67)
+ * Sync commit: 801f513 (fix(bounded-enum): stage inverseMap* to build lookup structures once per handle)
+ * Covers: src/extensions/Relude_Extensions_BoundedEnum.res:12-44
+ *         (compiled to src/extensions/Relude_Extensions_BoundedEnum.res.mjs:26-77)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled Relude_Extensions_BoundedEnum.res.mjs).
  * Exit code: 0 if all checks pass, 1 if any check fails (including known baseline findings).
