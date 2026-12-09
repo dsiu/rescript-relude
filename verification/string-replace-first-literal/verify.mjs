@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_String.replaceFirst literal substitution.
  *
- * Sync commit: af9fba9 (pre-fix baseline)
+ * Sync commit: 3f0f991 (fix(string): treat replaceWith literally in replaceFirst)
  * Covers:
- *   - src/Relude_String.res:683-684 (compiled to src/Relude_String.res.mjs:304-306)
+ *   - src/Relude_String.res:683-688 (compiled to src/Relude_String.res.mjs:304-311)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).
  * Exit code: 0 if all checks pass, 1 if any check fails.

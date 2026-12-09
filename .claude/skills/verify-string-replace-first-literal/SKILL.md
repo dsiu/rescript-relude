@@ -20,11 +20,11 @@ description: "Formally verify Relude_String.replaceFirst performs literal first-
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `af9fba9` (pre-fix baseline)
+- **Sync commit:** `3f0f991` (`fix(string): treat replaceWith literally in replaceFirst`)
 - **Covered source file and functions:**
   - `src/Relude_String.res` (compiled to `src/Relude_String.res.mjs`):
-    - `replaceFirst` (`src/Relude_String.res:683-684`, compiled to `src/Relude_String.res.mjs:304-306`)
-    - `removeFirst` (`src/Relude_String.res:725-726`, delegates to `replaceFirst`)
+    - `replaceFirst` (`src/Relude_String.res:683-688`, compiled to `src/Relude_String.res.mjs:304-311`)
+    - `removeFirst` (`src/Relude_String.res:729-730`, delegates to `replaceFirst`)
 - **Verification artifacts:**
   - `verification/string-replace-first-literal/model.smt2` — Z3 SMT-LIB2 (`QF_SLIA`) string-theory proofs for literal first-occurrence substitution, `$`-pattern non-expansion, no-match/empty-search edge cases, agreement with `replaceEach` on single-match inputs, and multi-occurrence length preservation
   - `verification/string-replace-first-literal/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, 6 Z3 `QF_SLIA` checks, and 5 real-code runtime checks against compiled `src/Relude_String.res.mjs`)
@@ -34,7 +34,7 @@ description: "Formally verify Relude_String.replaceFirst performs literal first-
 Run:
 
 ```bash
-git diff af9fba9 -- src/Relude_String.res
+git diff 3f0f991 -- src/Relude_String.res
 ```
 
 If the diff touches `replaceFirst` or `removeFirst`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -53,9 +53,21 @@ Requirements: `z3` and `node`. Runtime is under 2 seconds.
 
 The suite runs 12 checks and exits `0` only when all 12 pass, or `1` when any check fails.
 
-### Baseline at sync commit `af9fba9` (pre-fix baseline — expected FAIL)
+### Baseline at sync commit `3f0f991` (12 PASS, 0 FAIL)
 
-At the pre-fix baseline `af9fba9`, `replaceFirst` still delegates to `String.replace`, so `code_to_model_sync`, 5 of 6 Z3 checks, and all 5 runtime checks fail with counterexamples.
+**All 12 checks pass (12 PASS, 0 FAIL):**
+1. `code_to_model_sync` — confirms `src/Relude_String.{res,res.mjs}` `replaceFirst` uses `indexOf` + `slice`/`sliceToEnd` without JS `String.prototype.replace`.
+2. `z3:literal_first_occurrence_substitution` (`unsat`) — proved for all strings `pre, search, post, replaceWith`: literal `pre ++ replaceWith ++ post`.
+3. `z3:no_dollar_pattern_expansion` (`unsat`) — proved for all strings: `$$`, `$&`, `` $` ``, `$'` in `replaceWith` are preserved literally.
+4. `z3:empty_search_prepends_literally` (`unsat`) — proved for all strings `replaceWith, input`: `replaceFirst("", replaceWith, input) == replaceWith ++ input`.
+5. `z3:no_match_returns_input_unchanged` (`unsat`) — proved for all strings: no-match returns `input` unchanged.
+6. `z3:agreement_with_replace_each_single_match` (`unsat`) — proved for all single-match inputs with non-empty `search`: `replaceFirst == replaceEach`.
+7. `z3:only_first_occurrence_replaced_and_length_preservation` (`unsat`) — proved for all multi-match inputs: only first occurrence replaced and exact length preservation.
+8. `real_dollar_patterns_literal` — all 9 JS `$` replacement pattern cases preserved literally.
+9. `real_first_occurrence_only_and_no_match` — all 7 first-occurrence and no-match cases matched.
+10. `real_empty_search_and_empty_inputs` — all 8 empty-search, empty-input, and `removeFirst` cases matched.
+11. `real_agreement_with_replace_each_single_match` — all 621 single-match matrix cases agreed between `replaceFirst` and `replaceEach`.
+12. `real_special_chars_and_unicode` — all 7 regex-metacharacter and Unicode/emoji cases matched.
 
 ### Telling a Real Bug from a Modeling Error
 

@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_String.replaceFirst
 ; Source:
-;   - src/Relude_String.res:683-684 (sync commit af9fba9 — pre-fix baseline)
-;     Compiled JS: src/Relude_String.res.mjs:304-306
+;   - src/Relude_String.res:683-688 (sync commit 3f0f991)
+;     Compiled JS: src/Relude_String.res.mjs:304-311
 ;
 ; Run with: z3 -smt2 verification/string-replace-first-literal/model.smt2
 ;
@@ -24,15 +24,15 @@
 (set-logic QF_SLIA)
 
 ; ============================================================================
-; Current Implementation Under Verification (src/Relude_String.res:683-684)
+; Current Implementation Under Verification (src/Relude_String.res:683-688)
 ; ============================================================================
-; Pre-fix baseline (commit af9fba9):
-;   Delegates to `String.replace(input, search, replaceWith)` (JS
-;   `String.prototype.replace`), which expands `$` patterns in `replaceWith`
-;   (`false`).
+; Fixed implementation (commit 3f0f991):
+;   Dispatches via `switch indexOf(~search, input)` and concatenates
+;   `slice(0, index, input) ++ replaceWith ++ sliceToEnd(index + length(search), input)`
+;   for literal first-occurrence substitution (`true`).
 
 (define-fun impl_is_literal () Bool
-  false)
+  true)
 
 ; ============================================================================
 ; Modeled Functions
