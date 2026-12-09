@@ -2,7 +2,7 @@
 /**
  * Formal verification suite for Relude_IO parallel join & AST-rewriting error combinators.
  *
- * Sync commit: c18372b (fix(io): run cooldown timer for Relude_IO.debounce(~immediate=true) leading calls)
+ * Sync commit: a74cf31 (Merge origin/rescript-v12 combining PR #21 and PR #23 in src/Relude_IO.res)
  * Covers: src/Relude_IO.res (compiled to src/Relude_IO.res.mjs)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled Relude_IO.res.mjs).
@@ -141,8 +141,8 @@ console.log("=== 1. Code-to-Model Sync Check ===");
   if (!summonApplyBody || !summonApplyBody.includes("unsafeRunAsyncPar2")) {
     syncIssues.push("summonErrorApply (.res) no longer delegates to unsafeRunAsyncPar2");
   }
-  if (!unsummonApplyBody || !unsummonApplyBody.includes("flatMap") || !unsummonApplyBody.includes("unsummonError")) {
-    syncIssues.push("unsummonErrorApply (.res) no longer matches expected `flatMap` + `unsummonError` structure");
+  if (!unsummonApplyBody || !unsummonApplyBody.includes("unsafeRunAsyncPar2")) {
+    syncIssues.push("unsummonErrorApply (.res) no longer delegates to unsafeRunAsyncPar2");
   }
   if (!par2Mjs || !par2Mjs.includes("isDone.contents") || !par2Mjs.includes("isDone.contents = true")) {
     syncIssues.push("compiled unsafeRunAsyncPar2 (.res.mjs) missing isDone guard");

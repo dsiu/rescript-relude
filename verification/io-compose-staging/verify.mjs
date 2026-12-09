@@ -2,7 +2,7 @@
 /**
  * Formal verification suite for Relude_IO.compose (`<<<` / `andThen` / `>>>`) staging.
  *
- * Sync commit: 7d60e79 (fix(io): evaluate composed IO thunks once during unsafeRunAsync)
+ * Sync commit: a74cf31 (Merge origin/rescript-v12 combining PR #21 and PR #23 in src/Relude_IO.res)
  * Covers:
  *   - src/Relude_IO.res:508-909 (composePure, composeThrow, composeSuspend,
  *     composeSuspendIO, composeAsync, composeMap, composeApply, composeFlatMap)

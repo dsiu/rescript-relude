@@ -5323,4 +5323,153 @@ describe("IO parallel join & Apply error precedence regressions", () => {
       _,
     )
   })
+
+  test("catchError, flip, and summonError on Map over nested Apply preserve right-hand error", () => {
+    let makeIO = (): IO.t<int, string> =>
+      IO.map(x => x + 1, IO.apply(IO.apply(IO.throw("e1"), IO.throw("e2")), IO.pure(1)))
+    let resBase = ref(None)
+    let resCatch = ref(None)
+    let resFlip = ref(None)
+    let resSummon = ref(None)
+    makeIO()->IO.unsafeRunAsync(r => resBase := Some(r), _)
+    makeIO()
+    ->(IO.catchError(e => IO.pure(e == "e2" ? 2 : 1), _))
+    ->IO.unsafeRunAsync(r => resCatch := Some(r), _)
+    makeIO()->IO.flip->IO.unsafeRunAsync(r => resFlip := Some(r), _)
+    makeIO()->IO.summonError->IO.unsafeRunAsync(r => resSummon := Some(r), _)
+    expect((resBase.contents, resCatch.contents, resFlip.contents, resSummon.contents))->toEqual((
+      Some(Error("e2")),
+      Some(Ok(2)),
+      Some(Ok("e2")),
+      Some(Ok(Error("e2"))),
+    ))
+  })
+
+  test("catchError, flip, and summonError on FlatMap over Apply preserve parallelism and side effects", () => {
+    let runWith = transform => {
+      let ran = ref(0)
+      let io: IO.t<int, string> = IO.flatMap(
+        x => IO.pure(x),
+        IO.apply(
+          IO.suspend(() => {
+            ran := ran.contents + 1
+            x => x + 1
+          }),
+          IO.throw("e2"),
+        ),
+      )
+      let res = ref(None)
+      transform(io)->IO.unsafeRunAsync(r => res := Some(r), _)
+      (ran.contents, res.contents)
+    }
+    let (ranBase, resBase) = runWith(io => io)
+    let (ranCatch, resCatch) = runWith(io => IO.catchError(e => IO.pure(e == "e2" ? 2 : 1), io))
+    let (ranFlip, resFlip) = runWith(IO.flip)
+    let (ranSummon, resSummon) = runWith(IO.summonError)
+    expect((
+      (ranBase, resBase),
+      (ranCatch, resCatch),
+      (ranFlip, resFlip),
+      (ranSummon, resSummon),
+    ))->toEqual((
+      (1, Some(Error("e2"))),
+      (1, Some(Ok(2))),
+      (1, Some(Ok("e2"))),
+      (1, Some(Ok(Error("e2")))),
+    ))
+  })
+
+  test("unsummonError on Apply, Map over Apply, and FlatMap over Apply launches async branches in parallel", () => {
+    let runCase = wrap => {
+      let startedFn = ref(false)
+      let startedArg = ref(false)
+      let cbFn = ref(None)
+      let cbArg = ref(None)
+      let ioFn: IO.t<int => result<int, string>, Relude_Void.t> = IO.async(cb => {
+        startedFn := true
+        cbFn := Some(cb)
+      })
+      let ioArg: IO.t<int, Relude_Void.t> = IO.async(cb => {
+        startedArg := true
+        cbArg := Some(cb)
+      })
+      let res = ref(None)
+      wrap(ioFn, ioArg)->IO.unsummonError->IO.unsafeRunAsync(r => res := Some(r), _)
+      let launchedBoth = startedFn.contents && startedArg.contents
+      cbArg.contents->(Option.forEach(cb => cb(Ok(41)), _))
+      cbFn.contents->(Option.forEach(cb => cb(Ok(x => Ok(x + 1))), _))
+      (launchedBoth, res.contents)
+    }
+    let rApply = runCase((ioFn, ioArg) => IO.apply(ioFn, ioArg))
+    let rMap = runCase((ioFn, ioArg) => IO.map(r => r, IO.apply(ioFn, ioArg)))
+    let rFlatMap = runCase((ioFn, ioArg) => IO.flatMap(r => IO.pure(r), IO.apply(ioFn, ioArg)))
+    expect((rApply, rMap, rFlatMap))->toEqual((
+      (true, Some(Ok(42))),
+      (true, Some(Ok(42))),
+      (true, Some(Ok(42))),
+    ))
+  })
+
+  test("compose with Throw preserves observational equivalence and runs SuspendIO/Async first", () => {
+    let ranSusp = ref(0)
+    let ranAsync = ref(0)
+    let runCompose = (ioAToB: IO.t<int => int, string>) => {
+      let res = ref(None)
+      IO.compose(IO.throw("e2"), ioAToB)->IO.unsafeRunAsync(r => res := Some(r), _)
+      res.contents
+    }
+    let rThrow = runCompose(IO.throw("e1"))
+    let rSusp = runCompose(
+      IO.suspendIO(() => {
+        ranSusp := ranSusp.contents + 1
+        IO.throw("e1")
+      }),
+    )
+    let rAsync = runCompose(
+      IO.async(cb => {
+        ranAsync := ranAsync.contents + 1
+        cb(Error("e1"))
+      }),
+    )
+    let rMap = runCompose(IO.map(x => x, IO.throw("e1")))
+    expect((rThrow, rSusp, rAsync, rMap, ranSusp.contents, ranAsync.contents))->toEqual((
+      Some(Error("e1")),
+      Some(Error("e1")),
+      Some(Error("e1")),
+      Some(Error("e1")),
+      1,
+      1,
+    ))
+  })
+
+  test("compose preserves Apply parallelism and right-hand error precedence on LHS and RHS", () => {
+    let ranLhs = ref(0)
+    let ranSuspRhs = ref(0)
+    let ranAsyncRhs = ref(0)
+    let makeApply = counter =>
+      IO.apply(
+        IO.throw("e1"),
+        IO.suspendIO(() => {
+          counter := counter.contents + 1
+          IO.throw("e2")
+        }),
+      )
+    let resLhs = ref(None)
+    let resSuspRhs = ref(None)
+    let resAsyncRhs = ref(None)
+    IO.compose(IO.pure(x => x), makeApply(ranLhs))->IO.unsafeRunAsync(r => resLhs := Some(r), _)
+    IO.compose(makeApply(ranSuspRhs), IO.suspendIO(() => IO.pure(x => x)))->IO.unsafeRunAsync(
+      r => resSuspRhs := Some(r),
+      _,
+    )
+    IO.compose(makeApply(ranAsyncRhs), IO.async(cb => cb(Ok(x => x))))->IO.unsafeRunAsync(
+      r => resAsyncRhs := Some(r),
+      _,
+    )
+    expect((
+      (ranLhs.contents, resLhs.contents),
+      (ranSuspRhs.contents, resSuspRhs.contents),
+      (ranAsyncRhs.contents, resAsyncRhs.contents),
+    ))->toEqual(((1, Some(Error("e2"))), (1, Some(Error("e2"))), (1, Some(Error("e2")))))
+  })
 })

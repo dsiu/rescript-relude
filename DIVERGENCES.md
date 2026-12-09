@@ -360,3 +360,25 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names, types, and `.res.mjs` exports are unchanged.
 - **Formal verification:** `node verification/io-compose-staging/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node 23-case runtime matrix; skill `.claude/skills/verify-io-compose-staging/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_IO_test.res` (`IO compose > thunk staging regressions`, 3 tests covering `Suspend`/`Suspend`, `Map`/`Apply`, `Pure`/`SuspendIO`/`Async`, and `>>>`).
+
+---
+
+### 21. `Relude_IO`: Preserve `Apply` parallelism and error precedence in nested `Map`/`FlatMap`/`unsummonError`/`compose` combinators (PR #1 follow-up)
+
+- **PR / Commits:** `fix/io-nested-apply-rewrites` (`c330d6c`)
+- **Affected functions:**
+  - `Relude_IO.composeSuspendIO`, `composeAsync`, `composeApply` ([src/Relude_IO.res](src/Relude_IO.res))
+  - `Relude_IO.catchErrorMap`, `catchErrorFlatMap` ([src/Relude_IO.res](src/Relude_IO.res))
+  - `Relude_IO.flipMap`, `flipFlatMap` ([src/Relude_IO.res](src/Relude_IO.res))
+  - `Relude_IO.summonErrorMap`, `summonErrorFlatMap` ([src/Relude_IO.res](src/Relude_IO.res))
+  - `Relude_IO.unsummonErrorMap`, `unsummonErrorApply`, `unsummonErrorFlatMap` ([src/Relude_IO.res](src/Relude_IO.res))
+- **Upstream & initial port behavior (verified against upstream `relude/src/Relude_IO.re:580-1400` and pre-fix `src/Relude_IO.res.mjs`):**
+  - `catchErrorMap`, `flipMap`, `summonErrorMap`, and `unsummonErrorMap` rewrote `Apply(ioR1ToR0, ioR1)` via `ioR1ToR0 >>> pure(...)`, hitting `composeApply`, which serialized inner `Apply` nodes into left-biased `flatMap` (e.g., `Map(x => x + 1, Apply(Apply(Throw("e1"), Throw("e2")), Pure(1)))` observed `"e1"` under `catchError`/`flip`/`summonError` instead of `"e2"` as in `unsafeRunAsync`).
+  - `catchErrorFlatMap`, `flipFlatMap`, `summonErrorFlatMap`, `unsummonErrorApply`, and `unsummonErrorFlatMap` rewrote `Apply` into sequential `flatMap`, destroying parallel async branch launch and skipping side effects in the function branch when the argument branch failed.
+  - `composeSuspendIO` and `composeAsync` matched `| Throw(_) as t => t`, skipping `SuspendIO`/`Async` and returning the RHS error `"e2"` instead of running `ioAToB` first and observing `"e1"` (disagreeing with `composeThrow`/`composeMap`/`composeFlatMap`), and rewrote RHS `Apply` into left-biased sequential `flatMap`.
+- **New behavior in this port:**
+  - All `*Map`, `*FlatMap`, and `unsummonErrorApply` `Apply` branches delegate directly to `unsafeRunAsyncPar2` + `Relude_Result.apply`, preserving parallel branch execution and matching `unsafeRunAsync` error precedence.
+  - `composeSuspendIO` and `composeAsync` execute `ioAToB` before `Throw` (uniform left-to-right error precedence across all constructors) and preserve RHS `Apply` nodes intact; `composeApply` preserves LHS `Apply` via `Apply(ioR0ToAToB, ioR0)->flatMap(...)`.
+- **Public signature impact:** None. Exported names and types are unchanged.
+- **Formal verification:** `node verification/io-nested-apply-rewrites/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-io-nested-apply-rewrites/SKILL.md`) and `node verification/io-parallel-error/verify.mjs` (16/16 checks, synced to `c330d6c`).
+- **Regression tests:** `__tests__/Relude_IO_test.res` (`IO parallel join & Apply error precedence regressions`, 5 new tests covering nested `Map`/`FlatMap`/`unsummonError`/`compose`).

@@ -659,7 +659,7 @@ and composeSuspendIO: 'a 'b 'c 'e. (unit => t<'a => 'b, 'e>, t<'b => 'c, 'e>) =>
 ) =>
   switch ioBToC {
   | Pure(bToC) => SuspendIO(() => getIOAToB()->map(aToB => x => bToC(aToB(x)), _))
-  | Throw(_) as t => t
+  | Throw(_) as t => SuspendIO(() => getIOAToB()->flatMap(_ => t, _))
   | Suspend(getBToC) =>
     SuspendIO(
       () =>
@@ -706,18 +706,7 @@ and composeSuspendIO: 'a 'b 'c 'e. (unit => t<'a => 'b, 'e>, t<'b => 'c, 'e>) =>
     SuspendIO(
       () =>
         getIOAToB()->flatMap(
-          aToB =>
-            ioR0ToBToC->flatMap(
-              r0ToBToC =>
-                ioR0->map(
-                  r0 => {
-                    let bToC = r0ToBToC(r0)
-                    x => bToC(aToB(x))
-                  },
-                  _,
-                ),
-              _,
-            ),
+          aToB => Apply(ioR0ToBToC, ioR0)->map(bToC => x => bToC(aToB(x)), _),
           _,
         ),
     )
@@ -749,7 +738,16 @@ and composeAsync: 'a 'b 'c 'e. (
           }
         ),
     )
-  | Throw(_) as t => t
+  | Throw(e) =>
+    Async(
+      onDone =>
+        onDoneAToB(x =>
+          switch x {
+          | Error(_) as resultE => onDone(resultE)
+          | Ok(_) => onDone(Error(e))
+          }
+        ),
+    )
   | Suspend(getBToC) =>
     Async(
       onDone =>
@@ -821,20 +819,8 @@ and composeAsync: 'a 'b 'c 'e. (
           switch x {
           | Error(_) as resultE => onDone(resultE)
           | Ok(aToB) =>
-            ioR0ToBToC
-            ->(
-              flatMap(
-                r0ToBToC =>
-                  ioR0->map(
-                    r0 => {
-                      let bToC = r0ToBToC(r0)
-                      x => bToC(aToB(x))
-                    },
-                    _,
-                  ),
-                _,
-              )
-            )
+            Apply(ioR0ToBToC, ioR0)
+            ->(map(bToC => x => bToC(aToB(x)), _))
             ->unsafeRunAsync(onDone, _)
           }
         ),
@@ -881,20 +867,8 @@ and composeApply: 'a 'b 'c 'r0 'e. (
   t<'r0 => 'a => 'b, 'e>,
   t<'r0, 'e>,
   t<'b => 'c, 'e>,
-) => t<'a => 'c, 'e> = (ioR0ToAToB, ioR0, ioBToC) => {
-  // todo: this is a hack??
-  ioR0ToAToB->flatMap(r0ToAToB => {
-    ioR0->flatMap(r0 => {
-      ioBToC->map(
-        bToC => {
-          let aToB = r0ToAToB(r0)
-          x => bToC(aToB(x))
-        },
-        _,
-      )
-    }, _)
-  }, _)
-}
+) => t<'a => 'c, 'e> = (ioR0ToAToB, ioR0, ioBToC) =>
+  Apply(ioR0ToAToB, ioR0)->flatMap(aToB => ioBToC->map(bToC => x => bToC(aToB(x)), _), _)
 
 @ocaml.doc("
 compose specialization for a left-hand-side FlatMap
@@ -1001,7 +975,19 @@ and catchErrorMap: 'a 'r0 'e1 'e2. ('e1 => t<'a, 'e2>, 'r0 => 'a, t<'r0, 'e1>) =
         ),
     )
   | Map(r1ToR0, ioR1) => ioR1->(map(\">>"(r1ToR0, r0ToA, ...), _))->catchError(eToIOA, _)
-  | Apply(ioR1ToR0, ioR1) => ioR1->(apply(\">>>"(ioR1ToR0, pure(r0ToA)), _))->catchError(eToIOA, _)
+  | Apply(ioR1ToR0, ioR1) =>
+    Async(
+      onDone =>
+        unsafeRunAsyncPar2(
+          (resultR1ToR0, resultR1) =>
+            switch Relude_Result.apply(resultR1ToR0, resultR1) {
+            | Ok(r0) => onDone(Ok(r0ToA(r0)))
+            | Error(e) => e->eToIOA->unsafeRunAsync(onDone, _)
+            },
+          ioR1ToR0,
+          ioR1,
+        ),
+    )
   | FlatMap(r1ToIOR0, ioR1) =>
     ioR1->(flatMap(\">>"(r1ToIOR0, x => map(r0ToA, x), ...), _))->catchError(eToIOA, _)
   }
@@ -1046,9 +1032,18 @@ and catchErrorFlatMap: 'a 'r0 'e1 'e2. (
     )
   | Map(r1ToR0, ioR1) => ioR1->(flatMap(\">>"(r1ToR0, r0ToIOA, ...), _))->catchError(eToIOA, _)
   | Apply(ioR1ToR0, ioR1) =>
-    ioR1
-    ->(flatMap(r1 => ioR1ToR0->flatMap(r1ToR0 => r1->r1ToR0->r0ToIOA, _), _))
-    ->catchError(eToIOA, _)
+    Async(
+      onDone =>
+        unsafeRunAsyncPar2(
+          (resultR1ToR0, resultR1) =>
+            switch Relude_Result.apply(resultR1ToR0, resultR1) {
+            | Ok(r0) => r0->r0ToIOA->(catchError(eToIOA, _))->unsafeRunAsync(onDone, _)
+            | Error(e) => e->eToIOA->unsafeRunAsync(onDone, _)
+            },
+          ioR1ToR0,
+          ioR1,
+        ),
+    )
   | FlatMap(r1ToIOR0, ioR1) =>
     ioR1->(flatMap(r1 => r1->r1ToIOR0->flatMap(r0ToIOA, _), _))->catchError(eToIOA, _)
   }
@@ -1218,7 +1213,20 @@ and flipMap: 'a 'r0 'e. ('r0 => 'a, t<'r0, 'e>) => t<'e, 'a> = (r0ToA, ioR0) =>
         onDoneR0(resultR0 => onDone(resultR0->(Relude_Result.map(r0ToA, _))->Relude_Result.flip)),
     )
   | Map(r1ToR0, ioR1) => ioR1->(map(\">>"(r1ToR0, r0ToA, ...), _))->flip
-  | Apply(ioR1ToR0, ioR1) => ioR1->(apply(\">>>"(ioR1ToR0, pure(r0ToA)), _))->flip
+  | Apply(ioR1ToR0, ioR1) =>
+    Async(
+      onDone =>
+        unsafeRunAsyncPar2(
+          (resultR1ToR0, resultR1) =>
+            onDone(
+              Relude_Result.apply(resultR1ToR0, resultR1)
+              ->(Relude_Result.map(r0ToA, _))
+              ->Relude_Result.flip,
+            ),
+          ioR1ToR0,
+          ioR1,
+        ),
+    )
   | FlatMap(rToIOR0, ioR) => ioR->(flatMap(r => rToIOR0(r)->map(r0ToA, _), _))->flip
   }
 
@@ -1251,7 +1259,18 @@ and flipFlatMap: 'a 'r0 'e. ('r0 => t<'a, 'e>, t<'r0, 'e>) => t<'e, 'a> = (r0ToI
     )
   | Map(r1ToR0, ioR1) => ioR1->(flatMap(\">>"(r1ToR0, r0ToIOA, ...), _))->flip
   | Apply(ioR1ToR0, ioR1) =>
-    ioR1->(flatMap(r1 => ioR1ToR0->flatMap(r1ToR0 => r1->r1ToR0->r0ToIOA, _), _))->flip
+    Async(
+      onDone =>
+        unsafeRunAsyncPar2(
+          (resultR1ToR0, resultR1) =>
+            switch Relude_Result.apply(resultR1ToR0, resultR1) {
+            | Ok(r0) => r0->r0ToIOA->flip->unsafeRunAsync(onDone, _)
+            | Error(e) => onDone(Ok(e))
+            },
+          ioR1ToR0,
+          ioR1,
+        ),
+    )
   | FlatMap(rToIOR0, ioR) => ioR->(flatMap(r => rToIOR0(r)->flatMap(r0ToIOA, _), _))->flip
   }
 
@@ -1284,7 +1303,16 @@ and summonErrorMap: 'a 'r0 'e. ('r0 => 'a, t<'r0, 'e>) => t<result<'a, 'e>, Relu
   | Async(onDoneR0) =>
     Async(onDone => onDoneR0(resR0 => onDone(Ok(Relude_Result.map(r0ToA, resR0)))))
   | Map(r1ToR0, ioR1) => ioR1->(map(\">>"(r1ToR0, r0ToA, ...), _))->summonError
-  | Apply(ioR1ToR0, ioR1) => ioR1->(apply(\">>>"(ioR1ToR0, pure(r0ToA)), _))->summonError
+  | Apply(ioR1ToR0, ioR1) =>
+    Async(
+      onDone =>
+        unsafeRunAsyncPar2(
+          (resultR1ToR0, resultR1) =>
+            onDone(Ok(Relude_Result.map(r0ToA, Relude_Result.apply(resultR1ToR0, resultR1)))),
+          ioR1ToR0,
+          ioR1,
+        ),
+    )
   | FlatMap(r1ToIOR0, ioR1) => ioR1->(flatMap(r1 => r1ToIOR0(r1)->map(r0ToA, _), _))->summonError
   }
 
@@ -1323,7 +1351,18 @@ and summonErrorFlatMap: 'a 'r0 'e. (
     )
   | Map(r1ToR0, ioR1) => ioR1->(flatMap(\">>"(r1ToR0, r0ToIOA, ...), _))->summonError
   | Apply(ioR1ToR0, ioR1) =>
-    ioR1->(flatMap(r1 => ioR1ToR0->flatMap(r1ToR0 => r1->r1ToR0->r0ToIOA, _), _))->summonError
+    Async(
+      onDone =>
+        unsafeRunAsyncPar2(
+          (resultR1ToR0, resultR1) =>
+            switch Relude_Result.apply(resultR1ToR0, resultR1) {
+            | Ok(r0) => r0->r0ToIOA->summonError->unsafeRunAsync(onDone, _)
+            | Error(e) => onDone(Ok(Error(e)))
+            },
+          ioR1ToR0,
+          ioR1,
+        ),
+    )
   | FlatMap(r1ToIOR0, ioR1) =>
     ioR1->(flatMap(r1 => r1ToIOR0(r1)->flatMap(r0 => r0ToIOA(r0), _), _))->summonError
   }
@@ -1373,7 +1412,19 @@ and unsummonErrorMap: 'r0 'a 'e. ('r0 => result<'a, 'e>, t<'r0, Relude_Void.t>) 
         ),
     )
   | Map(r1ToR0, ioR1) => ioR1->(map(r1 => r1->r1ToR0->r0ToResultA, _))->unsummonError
-  | Apply(ioR1ToR0, ioR1) => ioR1->(apply(\">>>"(ioR1ToR0, pure(r0ToResultA)), _))->unsummonError
+  | Apply(ioR1ToR0, ioR1) =>
+    Async(
+      onDoneResultA =>
+        unsafeRunAsyncPar2(
+          (resultR1ToR0, resultR1) =>
+            switch Relude_Result.apply(resultR1ToR0, resultR1) {
+            | Ok(r0) => onDoneResultA(r0ToResultA(r0))
+            | Error(void) => Relude_Void.absurd(void)
+            },
+          ioR1ToR0,
+          ioR1,
+        ),
+    )
   | FlatMap(r1ToIOR0, ioR1) =>
     ioR1->(flatMap(r1 => r1->r1ToIOR0->map(r0ToResultA, _), _))->unsummonError
   }
@@ -1382,9 +1433,18 @@ and unsummonErrorApply: 'r0 'a 'e. (
   t<'r0 => result<'a, 'e>, Relude_Void.t>,
   t<'r0, Relude_Void.t>,
 ) => t<'a, 'e> = (ioR0ToResultA, ioR0) =>
-  ioR0ToResultA
-  ->(flatMap(r0ToResultA => ioR0->flatMap(r0 => r0->r0ToResultA->pure, _), _))
-  ->unsummonError
+  Async(
+    onDoneResultA =>
+      unsafeRunAsyncPar2(
+        (resultR0ToResultA, resultR0) =>
+          switch Relude_Result.apply(resultR0ToResultA, resultR0) {
+          | Ok(resultA) => onDoneResultA(resultA)
+          | Error(void) => Relude_Void.absurd(void)
+          },
+        ioR0ToResultA,
+        ioR0,
+      ),
+  )
 
 and unsummonErrorFlatMap: 'r0 'a 'e. (
   'r0 => t<result<'a, 'e>, Relude_Void.t>,
@@ -1407,9 +1467,18 @@ and unsummonErrorFlatMap: 'r0 'a 'e. (
     )
   | Map(r1ToR0, ioR1) => ioR1->(flatMap(\">>"(r1ToR0, r0ToIOResultA, ...), _))->unsummonError
   | Apply(ioR1ToR0, ioR1) =>
-    ioR1ToR0
-    ->(flatMap(r1ToR0 => ioR1->flatMap(r1 => r1->r1ToR0->r0ToIOResultA->flatMap(pure, _), _), _))
-    ->unsummonError
+    Async(
+      onDoneResultA =>
+        unsafeRunAsyncPar2(
+          (resultR1ToR0, resultR1) =>
+            switch Relude_Result.apply(resultR1ToR0, resultR1) {
+            | Ok(r0) => r0->r0ToIOResultA->unsummonError->unsafeRunAsync(onDoneResultA, _)
+            | Error(void) => Relude_Void.absurd(void)
+            },
+          ioR1ToR0,
+          ioR1,
+        ),
+    )
   | FlatMap(r1ToIOR0, ioR1) =>
     ioR1->(flatMap(r1 => r1ToIOR0(r1)->flatMap(r0 => r0ToIOResultA(r0), _), _))->unsummonError
   }
