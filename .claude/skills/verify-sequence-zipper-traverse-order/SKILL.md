@@ -17,11 +17,11 @@ description: "Formally verify Relude_SequenceZipper.WithSequence.Traversable.tra
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `af9fba9` (pre-fix baseline)
+- **Sync commit:** `05ce354` (`fix(zipper): traverse left sequence in logical order in SequenceZipper.Traversable`)
 - **Covered source files and functions:**
   - `src/Relude_SequenceZipper.res` (compiled to `src/Relude_SequenceZipper.res.mjs`, inherited by `Relude_ListZipper` and `Relude_ArrayZipper`):
-    - `WithSequence.Traversable.traverse` (`src/Relude_SequenceZipper.res:253-257`, compiled `src/Relude_SequenceZipper.res.mjs:138-143`)
-    - `WithSequence.Traversable.sequence` (`src/Relude_SequenceZipper.res:259`, compiled `src/Relude_SequenceZipper.res.mjs:144`)
+    - `WithSequence.Traversable.traverse` (`src/Relude_SequenceZipper.res:253-260`, compiled `src/Relude_SequenceZipper.res.mjs:138-143`)
+    - `WithSequence.Traversable.sequence` (`src/Relude_SequenceZipper.res:262`, compiled `src/Relude_SequenceZipper.res.mjs:144`)
 - **Verification artifacts:**
   - `verification/sequence-zipper-traverse-order/model.smt2` — Z3 SMT-LIB2 (`QF_SLIA`) model checking Traversable-Foldable consistency, storage preservation, `moveLeft`/`moveRight` invariance, and reverse duality
   - `verification/sequence-zipper-traverse-order/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, Z3 model checks, and real-code checks against compiled `Relude_ListZipper.res.mjs` and `Relude_ArrayZipper.res.mjs`)
@@ -31,7 +31,7 @@ description: "Formally verify Relude_SequenceZipper.WithSequence.Traversable.tra
 Run:
 
 ```bash
-git diff af9fba9 -- src/Relude_SequenceZipper.res
+git diff 05ce354 -- src/Relude_SequenceZipper.res
 ```
 
 If the diff touches `Traversable.traverse` or `Traversable.sequence`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -50,10 +50,20 @@ Requirements: `z3` and `node`. Runtime is under 1 second.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Baseline at commit `af9fba9` (pre-fix: 4 PASS, 7 FAIL)
+### Baseline at sync commit `05ce354` (11 PASS, 0 FAIL)
 
-- **Passing (4):** `code_to_model_sync`, `z3:traverse_preserves_zipper_storage`, `z3:traverse_empty_or_singleton_left`, `real_traverse_option_structure`.
-- **Failing (7 — confirming pre-fix bug):** `z3:traverse_matches_fold_map`, `z3:traverse_move_left_invariance`, `z3:traverse_move_right_invariance`, `z3:traverse_reverse_duality`, `real_traverse_matches_fold_map`, `real_traverse_focus_invariance_validation`, `real_traverse_focus_invariance_list`.
+**Passing checks (11):**
+1. `code_to_model_sync` — confirms `src/Relude_SequenceZipper.{res,res.mjs}` matches the fixed model (`S.reverse(left)` + `make(S.reverse(x), y, z)`).
+2. `z3:traverse_matches_fold_map` (`unsat`) — proved: `traverse` effect order equals `Foldable.foldMap` order `rev(left) ++ focus ++ right`.
+3. `z3:traverse_preserves_zipper_storage` (`unsat`) — proved: `traverse` preserves internal reversed `left` storage (`rev(rev(left)) == left`).
+4. `z3:traverse_move_left_invariance` (`unsat`) — proved: `traverse` effect order is invariant under `moveLeft`.
+5. `z3:traverse_move_right_invariance` (`unsat`) — proved: `traverse` effect order is invariant under `moveRight`.
+6. `z3:traverse_reverse_duality` (`unsat`) — proved: `traverse(reverse(z))` reverses traversal effect order.
+7. `z3:traverse_empty_or_singleton_left` (`unsat`) — proved: for `len(left) <= 1`, `traverse` order agrees with `foldMap` order.
+8. `real_traverse_matches_fold_map` — 42/42 `ListZipper` & `ArrayZipper` Writer traversals matched `Foldable.foldMap` order and preserved zipper identity.
+9. `real_traverse_focus_invariance_validation` — 42/42 `ListZipper` & `ArrayZipper` `Validation` traversals accumulated errors in logical order across all focus positions.
+10. `real_traverse_focus_invariance_list` — 8/8 `ListZipper` & `ArrayZipper` `List.Applicative` `traverse` & `sequence` Cartesian orders matched across all focus positions.
+11. `real_traverse_option_structure` — 30/30 `ListZipper` & `ArrayZipper` `Option.Applicative` traversals preserved zipper structure and `None` propagation.
 
 ### Telling a Real Bug from a Modeling Error
 

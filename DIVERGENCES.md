@@ -260,3 +260,18 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** Intentional user-approved v12 uncurried signature change from flat `(..., eToA, a) => option<E.t>` to staged `(..., eToA) => a => option<E.t>` (restoring upstream curried partial-application semantics, consistent with PR #8).
 - **Formal verification:** `node verification/bounded-enum-inverse-map-staging/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-bounded-enum-inverse-map-staging/SKILL.md`).
 - **Regression tests:** `__tests__/extensions/Relude_Extensions_Enum_test.res` (updated staged calls `inverseMap*` without `...` placeholders, plus `inverseMap* stages lookup construction once per handle`).
+
+---
+
+### 15. `Relude_SequenceZipper.WithSequence.Traversable.traverse`: Visit `left` sequence in logical order (upstream bug fix)
+
+- **PR / Commits:** `fix/sequence-zipper-traverse-order` (`05ce354`)
+- **Affected functions:**
+  - `Relude_SequenceZipper.WithSequence.Traversable.traverse` and `sequence` ([src/Relude_SequenceZipper.res](src/Relude_SequenceZipper.res), inherited by `Relude_ListZipper` and `Relude_ArrayZipper`)
+- **Upstream & initial port behavior (verified against upstream `relude/src/Relude_SequenceZipper.re:263-269`):**
+  - `Zipper(left, focus, right)` stores `left` in reverse order (so `head(left)` is immediately left of `focus`). While `foldLeft`, `foldRight`, `Foldable.foldMap`, and `toSequence` reverse `left` to visit elements in logical order `reverse(left) ++ [focus] ++ right`, `Traversable.traverse` called `STraversable.traverse(f, left)` directly on the reversed storage sequence. This violated the Traversable-Foldable consistency law (`foldMapDefault(f, z) != Foldable.foldMap(f, z)`) and made traversal effect order depend on focus position for any non-commutative `Applicative` (`List`, `Validation`, `Writer`, `State`, `Result`, `IO`).
+- **New behavior in this port:**
+  - `Traversable.traverse` traverses `S.reverse(left)` in logical order and reverses the traversed left sequence back when reconstructing the zipper (`make(S.reverse(x), y, z)`). Effect order now equals `reverse(left) ++ [focus] ++ right`, matches `Foldable.foldMap`, is invariant under `moveLeft`/`moveRight`, and preserves the internal reversed `left` storage invariant.
+- **Public signature impact:** None. Exported module shapes, functor signatures, and `.res.mjs` exports are unchanged.
+- **Formal verification:** `node verification/sequence-zipper-traverse-order/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node; skill `.claude/skills/verify-sequence-zipper-traverse-order/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_ListZipper_test.res` (`traverse visits left in logical order for ListZipper and ArrayZipper`).

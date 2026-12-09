@@ -1,6 +1,6 @@
 ; Formal SMT-LIB2 model of Relude_SequenceZipper.WithSequence.Traversable.traverse
-; Source (baseline commit af9fba9, pre-fix):
-;   - src/Relude_SequenceZipper.res:253-257 (compiled to src/Relude_SequenceZipper.res.mjs:138-143)
+; Source (sync commit 05ce354):
+;   - src/Relude_SequenceZipper.res:253-260 (compiled to src/Relude_SequenceZipper.res.mjs:138-143)
 ;     Inherited by Relude_ListZipper and Relude_ArrayZipper
 ;
 ; Run with: z3 -smt2 verification/sequence-zipper-traverse-order/model.smt2
@@ -20,7 +20,7 @@
 (declare-fun rev (String) String)
 
 ; ============================================================================
-; Pre-fix implementation (commit af9fba9):
+; Fixed implementation (sync commit 05ce354):
 ;
 ;   Zipper(left, focus, right) stores `left` in reverse order (head of `left`
 ;   is immediately left of `focus`).
@@ -28,21 +28,25 @@
 ;   Foldable.foldLeft / foldMap / toSequence visit:
 ;     rev(left) ++ focus ++ right
 ;
-;   Pre-fix Traversable.traverse:
-;     make <$> STraversable.traverse(f, left) <*> f(focus) <*> STraversable.traverse(f, right)
-;   visits `left` in raw reversed storage order:
-;     left ++ focus ++ right
-;   and reconstructs Zipper(x, y, z) with x in the same order as traversed `left`.
+;   Fixed Traversable.traverse:
+;     (x => y => z => make(S.reverse(x), y, z))
+;       <$> STraversable.traverse(f, S.reverse(left))
+;       <*> f(focus)
+;       <*> STraversable.traverse(f, right)
+;   visits `S.reverse(left)` in logical left-to-right order:
+;     rev(left) ++ focus ++ right
+;   and reconstructs Zipper(S.reverse(x), y, z), preserving reversed storage:
+;     rev(rev(left)) == left.
 ; ============================================================================
 
 (define-fun fold_map_order ((left String) (focus String) (right String)) String
   (str.++ (rev left) focus right))
 
 (define-fun traverse_order ((left String) (focus String) (right String)) String
-  (str.++ left focus right))
+  (str.++ (rev left) focus right))
 
 (define-fun traverse_result_left ((left String)) String
-  left)
+  (rev (rev left)))
 
 ; ============================================================================
 ; CHECK 1: traverse_matches_fold_map

@@ -3,9 +3,9 @@
  * Formal verification suite for Relude_SequenceZipper.WithSequence.Traversable.traverse
  * (inherited by Relude_ListZipper and Relude_ArrayZipper).
  *
- * Baseline commit: af9fba9 (pre-fix)
+ * Sync commit: 05ce354 (fix(zipper): traverse left sequence in logical order in SequenceZipper.Traversable)
  * Covers:
- *   - src/Relude_SequenceZipper.res:253-257 (compiled to src/Relude_SequenceZipper.res.mjs:138-143)
+ *   - src/Relude_SequenceZipper.res:253-260 (compiled to src/Relude_SequenceZipper.res.mjs:138-143)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).
  * Exit code: 0 if all checks pass, 1 if any check fails.
@@ -108,26 +108,26 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     }
   }
 
-  // Pre-fix baseline checks: Traversable.traverse traverses raw `left` and passes `x` directly to `make(x, y, z)`
+  // Post-fix checks: Traversable.traverse traverses S.reverse(left) and reconstructs make(S.reverse(x), y, z)
   const resMatch = seqRes.match(/let traverse:[\s\S]*?let sequence:/);
   if (
     !resMatch ||
-    !resMatch[0].includes("STraversable.traverse(f, left)") ||
-    !resMatch[0].includes("make(x, y, z)")
+    !resMatch[0].includes("STraversable.traverse(f, S.reverse(left))") ||
+    !resMatch[0].includes("make(S.reverse(x), y, z)")
   ) {
     syncIssues.push(
-      "SequenceZipper.Traversable.traverse (.res) does not match pre-fix model (update model.smt2!)"
+      "SequenceZipper.Traversable.traverse (.res) does not match fixed model (update model.smt2!)"
     );
   }
 
   const mjsMatch = seqMjs.match(/let traverse = [\s\S]*?let sequence = /);
   if (
     !mjsMatch ||
-    !mjsMatch[0].includes("STraversable.traverse(f, param._0)") ||
-    !mjsMatch[0].includes("_0: x")
+    !mjsMatch[0].includes("STraversable.traverse(f, S.reverse(param._0))") ||
+    !mjsMatch[0].includes("_0: S.reverse(x)")
   ) {
     syncIssues.push(
-      "SequenceZipper.Traversable.traverse (.res.mjs) does not match pre-fix model (update model.smt2!)"
+      "SequenceZipper.Traversable.traverse (.res.mjs) does not match fixed model (update model.smt2!)"
     );
   }
 
@@ -136,7 +136,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "src/Relude_SequenceZipper.{res,res.mjs} matches modeled pre-fix implementation"
+      ? "src/Relude_SequenceZipper.{res,res.mjs} matches modeled fixed implementation"
       : syncIssues.join("; ")
   );
 }
