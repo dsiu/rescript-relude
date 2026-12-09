@@ -7,7 +7,7 @@ description: "Formally verify Relude_Decimal.show formats negative-exponent and 
 
 ## Property & Harm
 
-- **Property:** `Relude_Decimal.show(Decimal(mantissa, exponent))` (`src/Relude_Decimal.res:65-79`) must render the exact base-10 decimal representation of `mantissa * 10^exponent`:
+- **Property:** `Relude_Decimal.show(Decimal(mantissa, exponent))` (`src/Relude_Decimal.res:65-91`) must render the exact base-10 decimal representation of `mantissa * 10^exponent`:
   1. **Sign placement & decimal syntax (`exponent < 0`):** Output matches `-[0-9]+\.[0-9]+` when `mantissa < 0`, and `[0-9]+\.[0-9]+` when `mantissa >= 0`. No `"-"` ever appears after `"."` or at an interior position.
   2. **Fractional length & zero-padding (`exponent < 0`):** With `scale = -exponent >= 1`, the fractional part after `"."` has length strictly equal to `scale`. When `|mantissa|` has `<= scale` digits, the unsigned whole part is `"0"` and the fractional part is `"0"^(scale - len(digits)) ++ digits`.
   3. **Exact decimal-value preservation (`exponent < 0`):** Stripping `"."` from the unsigned body `whole ++ "." ++ frac` yields a digit string representing `|mantissa|`, so `sign * int(whole ++ frac) / 10^scale == mantissa * 10^exponent`.
@@ -17,10 +17,10 @@ description: "Formally verify Relude_Decimal.show formats negative-exponent and 
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** pre-fix baseline
+- **Sync commit:** `398a977` (`fix(decimal): format negative-exponent and negative-mantissa decimals accurately in show`)
 - **Covered source file and functions:**
   - `src/Relude_Decimal.res` (compiled to `src/Relude_Decimal.res.mjs`):
-    - `show` (`src/Relude_Decimal.res:65-79`, compiled to `src/Relude_Decimal.res.mjs:23-38`)
+    - `show` (`src/Relude_Decimal.res:65-91`, compiled to `src/Relude_Decimal.res.mjs:23-55`)
 - **Verification artifacts:**
   - `verification/decimal-show-negative-exponent/model.smt2` — Z3 SMT-LIB2 (`QF_SLIA`) proofs for sign placement & syntax, fractional length & zero-padding, exact decimal-value preservation, `Int.bottom`/counterexamples, and non-negative exponent preservation
   - `verification/decimal-show-negative-exponent/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, 5 Z3 `QF_SLIA` checks, and 5 real-code runtime checks including a 266-case BigInt rational-equivalence matrix against compiled `src/Relude_Decimal.res.mjs`)
@@ -30,10 +30,10 @@ description: "Formally verify Relude_Decimal.show formats negative-exponent and 
 Run:
 
 ```bash
-git diff HEAD -- src/Relude_Decimal.res
+git diff 398a977 -- src/Relude_Decimal.res
 ```
 
-If the diff touches `show`, run Step 2.
+If the diff touches `show`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
 
 ## Step 2: Rebuild and Run the Verification
 
@@ -49,19 +49,20 @@ Requirements: `z3` and `node`. Runtime is under 1 second.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Pre-fix Baseline (2 PASS, 9 FAIL)
+### Baseline at sync commit `398a977` (11 PASS, 0 FAIL)
 
-- `code_to_model_sync` — FAIL (pre-fix `show` does not extract sign/digits or zero-pad negative exponents).
-- `z3:sign_placement_and_syntax` — FAIL (`sat`).
-- `z3:fractional_length_and_padding` — FAIL (`sat`).
-- `z3:exact_decimal_value_preservation` — FAIL (`sat`).
-- `z3:int_bottom_and_counterexamples` — FAIL (`sat`).
-- `z3:non_negative_exponent_preserved` — PASS (`unsat`).
-- `real_counterexamples_negative_exponent` — FAIL.
-- `real_int_bottom_and_top_boundaries` — FAIL.
-- `real_non_negative_exponents` — PASS.
-- `real_large_mantissa_negative_exponent` — FAIL.
-- `real_exhaustive_bigint_rational_equivalence` — FAIL.
+**All 11 checks pass (11 PASS, 0 FAIL):**
+1. `code_to_model_sync` — confirms `src/Relude_Decimal.{res,res.mjs}` `show` safely extracts sign/digits without `Int.abs` and zero-pads negative exponents.
+2. `z3:sign_placement_and_syntax` (`unsat`) — proved for all canonical mantissas and `scale >= 1`: matches `^-?[0-9]+\.[0-9]+$` with `"-"` iff negative.
+3. `z3:fractional_length_and_padding` (`unsat`) — proved for all canonical mantissas and `scale >= 1`: exact fractional length `== scale` and exact zero-padding.
+4. `z3:exact_decimal_value_preservation` (`unsat`) — proved for all canonical mantissas and `scale >= 1`: `sign * int(whole ++ frac) / 10^scale == mantissa * 10^(-scale)`.
+5. `z3:int_bottom_and_counterexamples` (`unsat`) — proved all 12 concrete cases including `Int.bottom` (`-2147483648`) and `Int.top` (`2147483647`).
+6. `z3:non_negative_exponent_preserved` (`unsat`) — proved for all canonical mantissas and `exp >= 0`: `exp == 0` and `exp > 0` preserved.
+7. `real_counterexamples_negative_exponent` — all 11 negative-exponent small/zero/negative mantissa cases matched.
+8. `real_int_bottom_and_top_boundaries` — all 12 `Int.bottom` (`-2147483648`) & `Int.top` (`2147483647`) cases matched without overflow.
+9. `real_non_negative_exponents` — all 9 `exponent == 0` and `exponent > 0` cases preserved.
+10. `real_large_mantissa_negative_exponent` — all 10 multi-digit positive & negative mantissa cases matched across the split/pad boundary.
+11. `real_exhaustive_bigint_rational_equivalence` — all 266 exhaustive BigInt rational-equivalence & syntax checks matched.
 
 ### Telling a Real Bug from a Modeling Error
 

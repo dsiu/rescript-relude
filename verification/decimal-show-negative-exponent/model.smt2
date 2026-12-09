@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_Decimal.show
 ; Source:
-;   - src/Relude_Decimal.res:65-79 (pre-fix baseline)
-;     Compiled JS: src/Relude_Decimal.res.mjs:23-38
+;   - src/Relude_Decimal.res:65-91 (sync commit 398a977)
+;     Compiled JS: src/Relude_Decimal.res.mjs:23-55
 ;
 ; Run with: z3 -smt2 verification/decimal-show-negative-exponent/model.smt2
 ;
@@ -34,13 +34,16 @@
 (set-logic QF_SLIA)
 
 ; ============================================================================
-; Current Implementation Under Verification (src/Relude_Decimal.res:65-79)
+; Current Implementation Under Verification (src/Relude_Decimal.res:65-91)
 ; ============================================================================
-; Pre-fix baseline: `false` (calls splitAt(exponent, Int.toString(mantissa))
-; without extracting sign or padding leading zeros).
+; Fixed implementation (commit 398a977):
+;   Extracts `(sign, digits)` from `Int.toString(mantissa)` via `mantissa < 0`
+;   and `String.sliceToEnd(raw, ~start=1)` (safe for `Int.bottom`), then
+;   zero-pads with `"0."` + `Relude_String.repeat(scale - digitCount, "0")`
+;   when `digitCount <= scale` or splits `digits` at `digitCount - scale` (`true`).
 
 (define-fun impl_handles_negative_and_padding () Bool
-  false)
+  true)
 
 ; ============================================================================
 ; Helpers

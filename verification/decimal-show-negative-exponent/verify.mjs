@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_Decimal.show (negative exponents & negative mantissas).
  *
- * Sync commit: pre-fix baseline
+ * Sync commit: 398a977 (fix(decimal): format negative-exponent and negative-mantissa decimals accurately in show)
  * Covers:
- *   - src/Relude_Decimal.res:65-79 (compiled to src/Relude_Decimal.res.mjs:23-38)
+ *   - src/Relude_Decimal.res:65-91 (compiled to src/Relude_Decimal.res.mjs:23-55)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).
  * Exit code: 0 if all checks pass, 1 if any check fails.
