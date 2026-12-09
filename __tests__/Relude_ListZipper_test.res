@@ -437,6 +437,21 @@ describe("ListZipper", () => {
     )
   )
 
+  test("moveLeftTimesWithClamp and moveRightTimesWithClamp non-positive times", () => {
+    let z = LZ.make(list{2, 1}, 3, list{4, 5})
+    let az = Relude.ArrayZipper.make([2, 1], 3, [4, 5])
+    expect((
+      z->LZ.moveLeftTimesWithClamp(0, _),
+      z->LZ.moveLeftTimesWithClamp(-1, _),
+      z->LZ.moveLeftTimesWithClamp(Relude.Int.bottom, _),
+      z->LZ.moveRightTimesWithClamp(0, _),
+      z->LZ.moveRightTimesWithClamp(-1, _),
+      z->LZ.moveRightTimesWithClamp(Relude.Int.bottom, _),
+      az->Relude.ArrayZipper.moveLeftTimesWithClamp(-1, _),
+      az->Relude.ArrayZipper.moveRightTimesWithClamp(-1, _),
+    ))->toEqual((z, z, z, z, z, z, az, az))
+  })
+
   test("moveToIndex no-op", () =>
     expect(LZ.make(list{2, 1}, 3, list{4, 5})->LZ.moveToIndex(2, _))->toEqual(
       Some(LZ.make(list{2, 1}, 3, list{4, 5})),

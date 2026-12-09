@@ -614,14 +614,20 @@ module WithSequence = (S: Relude_Interface.SEQUENCE) => {
   the focus is moved to the start.
   ")
   let moveLeftTimesWithClamp: 'a. (int, t<'a>) => t<'a> = (times, z) =>
-    moveLeftTimes(times, z)->(Relude_Option.getOrElseLazy(() => moveStart(z), _))
+    switch times <= 0 {
+    | true => z
+    | false => moveLeftTimes(times, z)->(Relude_Option.getOrElseLazy(() => moveStart(z), _))
+    }
 
   @ocaml.doc("
   Moves the focus a number of times to the right.  If the count is out of range,
   the focus is moved to the start.
   ")
   let moveRightTimesWithClamp: 'a. (int, t<'a>) => t<'a> = (times, z) =>
-    moveRightTimes(times, z)->(Relude_Option.getOrElseLazy(() => moveEnd(z), _))
+    switch times <= 0 {
+    | true => z
+    | false => moveRightTimes(times, z)->(Relude_Option.getOrElseLazy(() => moveEnd(z), _))
+    }
 
   @ocaml.doc("
   Moves the focus to the given index.  If the index is out of range, None is

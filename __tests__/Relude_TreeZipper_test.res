@@ -704,6 +704,26 @@ describe("TreeZipper", () => {
     expect(actual)->toEqual(expected)
   })
 
+  test("move*TimesWithClamp non-positive times", () => {
+    // Focus on node 3 (depth 1: has left sibling 2, right sibling 4, ancestor 1, child 31 -> 311)
+    let z = testTree1->TreeZipper.fromTree->TreeZipper.moveDownWithClamp->TreeZipper.moveRightWithClamp
+    expect((
+      z->TreeZipper.moveLeftTimesWithClamp(0, _),
+      z->TreeZipper.moveLeftTimesWithClamp(-1, _),
+      z->TreeZipper.moveLeftTimesWithClamp(Relude.Int.bottom, _),
+      z->TreeZipper.moveRightTimesWithClamp(0, _),
+      z->TreeZipper.moveRightTimesWithClamp(-1, _),
+      z->TreeZipper.moveUpTimesWithClamp(0, _),
+      z->TreeZipper.moveUpTimesWithClamp(-1, _),
+      z->TreeZipper.moveDownTimesWithClamp(0, _),
+      z->TreeZipper.moveDownTimesWithClamp(-1, _),
+      z->TreeZipper.moveOnceBy(#LeftWithClamp(-1), _),
+      z->TreeZipper.moveOnceBy(#RightWithClamp(-1), _),
+      z->TreeZipper.moveOnceBy(#UpWithClamp(-1), _),
+      z->TreeZipper.moveOnceBy(#DownWithClamp(-1), _),
+    ))->toEqual((z, z, z, z, z, z, z, z, z, Some(z), Some(z), Some(z), Some(z)))
+  })
+
   test("moveBy", () => {
     let actual =
       testTree1
