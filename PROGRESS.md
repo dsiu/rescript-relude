@@ -1,7 +1,7 @@
 # Formal Verification & Bug-Fix Progress
 
 **Last updated:** 2026-12-09
-**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PRs #10–#13 merges `b0a324f`, `aa7067b`, `b941da4`, `17aea0e`)
+**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PR #15 merge `0e565ac`)
 **Original Relude reference repo:** `/Users/dsiu/code/playground/relude`
 
 ---
@@ -39,7 +39,7 @@ Follow this exact workflow for every fix in subsequent sessions:
 
 ---
 
-## Completed Fixes (13 PRs Merged, 140/140 Verification Checks Passing)
+## Completed Fixes (14 Bug-Fix PRs Merged, 150/150 Verification Checks Passing)
 
 | PR | Merge Commit | Module / Scope | Upstream? | Formal Verification Suite | Checks |
 |---|---|---|---|---|---|
@@ -56,24 +56,22 @@ Follow this exact workflow for every fix in subsequent sessions:
 | [#11](https://github.com/dsiu/rescript-relude/pull/11) | `aa7067b` | `Relude_NonEmpty.WithSequence.mkString` (`showBy`/`show`): omit delimiter when `TailSequence.isEmpty(ys)` while preserving delimiters for non-empty tails with `""` elements | Yes | `verification/nonempty-mkstring/verify.mjs` | 11/11 PASS |
 | [#12](https://github.com/dsiu/rescript-relude/pull/12) | `b941da4` | `Relude_AsyncResult.apply`: return `Loading` instead of `Init` for `(Loading, Complete(Ok(_)))` and `(Loading, Reloading(Ok(_)))` (6×6 Z3 proof) | Yes | `verification/async-result-apply/verify.mjs` | 11/11 PASS |
 | [#13](https://github.com/dsiu/rescript-relude/pull/13) | `17aea0e` | `Relude_SequenceZipper` & `Relude_TreeZipper` `move*TimesWithClamp`: no-op (`times <= 0` guard) instead of clamping to far boundary on negative counts | Yes | `verification/zipper-move-times-clamp/verify.mjs` | 11/11 PASS |
+| [#15](https://github.com/dsiu/rescript-relude/pull/15) | `0e565ac` | `Relude_Extensions_BoundedEnum.inverseMap*`: staged uncurried signatures (`(...) => a => option<E.t>`) building `lookupList` / `Map.Make` once per handle (inherited by `Relude_{Bool,Ordering,Unit}`) | v12 port | `verification/bounded-enum-inverse-map-staging/verify.mjs` | 10/10 PASS |
 
-Current baseline on `rescript-v12` (`17aea0e`):
+Current baseline on `rescript-v12` (`0e565ac`):
 - **Build:** 192/192 modules compiled, 0 warnings.
-- **Jest:** 47/47 suites passed (2430 passed, 9 skipped, 2439 total).
-- **Formal verifiers:** 140/140 checks passed across 13 suites.
+- **Jest:** 47/47 suites passed (2431 passed, 9 skipped, 2440 total).
+- **Formal verifiers:** 150/150 checks passed across 14 suites.
 
 ---
 
 ## Remaining Candidate Fixes (Prioritized)
 
-### 1. `Relude_Extensions_BoundedEnum.inverseMap*`: Broken v12 uncurried staging rebuilds lookup list / `Map.Make` on every call
-- **Location:** `src/extensions/Relude_Extensions_BoundedEnum.res:69-188` (`inverseMapEqBy`, `inverseMapEq`, `inverseMapOrdBy`, `inverseMapOrd`, `inverseMapString`)
-- **Origin:** **v12-port-specific**
-- **Requires user decision before implementing:** Staging lookup construction (`(...) => a => option<E.t>`) changes the v12 uncurried call shape (same tradeoff as PR #8).
+None currently queued. All 14 identified bug fixes have been implemented, formally verified, and merged.
 
 ---
 
 ## How to Resume in a New Session
 
 Start a new session with:
-> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then discuss or implement the remaining candidate fix in `PROGRESS.md` (`Relude_Extensions_BoundedEnum.inverseMap*`, which changes v12 uncurried call shape) or audit for any additional bugs.
+> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then audit the codebase for any additional upstream or v12-port bugs.
