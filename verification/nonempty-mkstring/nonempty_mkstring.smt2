@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_NonEmpty.WithSequence.mkString and showBy
 ; Source:
-;   - src/Relude_NonEmpty.res:223-226, 273-276 (pre-fix baseline; sync commit TBD)
-;     Compiled JS: src/Relude_NonEmpty.res.mjs:135, 483-485, 969-971
+;   - src/Relude_NonEmpty.res:223-230, 277-295 (sync commit ed2268a)
+;     Compiled JS: src/Relude_NonEmpty.res.mjs:135-143, 491-499, 983-991
 ;
 ; Run with: z3 -smt2 verification/nonempty-mkstring/nonempty_mkstring.smt2
 ;
@@ -27,14 +27,15 @@
 (set-logic QF_SLIA)
 
 ; ============================================================================
-; Current Implementation Under Verification (src/Relude_NonEmpty.res:223-226)
+; Current Implementation Under Verification (src/Relude_NonEmpty.res:223-230)
 ; ============================================================================
-; Pre-fix baseline:
-;   Unconditionally computes `y ++ (delim ++ TailSequence.mkString(delim, ys))`
-;   without checking `TailSequence.isEmpty(ys)` (`false`).
+; Fixed implementation (commit ed2268a):
+;   Dispatches via `switch TailSequence.isEmpty(ys)` so empty tails return `y`
+;   without a trailing delimiter, while non-empty tails return
+;   `y ++ delim ++ TailSequence.mkString(delim, ys)` (`true`).
 
 (define-fun impl_checks_tail_is_empty () Bool
-  false)
+  true)
 
 ; ============================================================================
 ; Modeled Functions

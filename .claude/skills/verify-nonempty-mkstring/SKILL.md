@@ -7,7 +7,7 @@ description: "Formally verify Relude_NonEmpty.WithSequence.mkString (and showBy 
 
 ## Property & Harm
 
-- **Property:** `Relude_NonEmpty.WithSequence.mkString(delim, NonEmpty(y, ys))` (`src/Relude_NonEmpty.res:223-226`, inherited by `NonEmpty.List`, `NonEmpty.Array`, and any `WithSequence(TailSequence)`) must join `y :: ys` with `delim`:
+- **Property:** `Relude_NonEmpty.WithSequence.mkString(delim, NonEmpty(y, ys))` (`src/Relude_NonEmpty.res:223-230`, inherited by `NonEmpty.List`, `NonEmpty.Array`, and any `WithSequence(TailSequence)`) must join `y :: ys` with `delim`:
   1. **Singleton (empty tail):** When `TailSequence.isEmpty(ys)` is `true`, `mkString(delim, NonEmpty(y, ys)) == y` (no trailing delimiter), and `showBy(f, one(x)) == "[!" ++ f(x) ++ "!]"`.
   2. **Non-empty tail (including empty-string elements):** When `TailSequence.isEmpty(ys)` is `false`, `mkString(delim, NonEmpty(y, ys)) == y ++ delim ++ TailSequence.mkString(delim, ys)`. In particular, `make("a", [""])` has a non-empty tail whose `TailSequence.mkString` is `""`, so `mkString(",", make("a", [""])) == "a,"` (NOT `"a"` — must check `TailSequence.isEmpty(ys)`, NOT `tailStr == ""`).
   3. **Multi-element & edge cases:** Equivalence to `toArray(ne)->Array.join(delim)` for all lengths, empty strings (`one("")`, `make("", [""])`), and empty delimiter `""`.
@@ -15,12 +15,12 @@ description: "Formally verify Relude_NonEmpty.WithSequence.mkString (and showBy 
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `pre-fix baseline` (to be updated after fix commit)
+- **Sync commit:** `ed2268a` (`fix(non-empty): omit delimiter for empty tail in Relude_NonEmpty.mkString`)
 - **Covered source file and functions:**
   - `src/Relude_NonEmpty.res` (compiled to `src/Relude_NonEmpty.res.mjs`):
-    - `WithSequence.mkString` (`src/Relude_NonEmpty.res:223-226`)
-    - `WithSequence.showBy` / `show` / `Show` (`src/Relude_NonEmpty.res:273-291`)
-    - `List` and `Array` specializations (`src/Relude_NonEmpty.res:320-339`)
+    - `WithSequence.mkString` (`src/Relude_NonEmpty.res:223-230`, compiled to `src/Relude_NonEmpty.res.mjs:135-143, 491-499, 983-991`)
+    - `WithSequence.showBy` / `show` / `Show` (`src/Relude_NonEmpty.res:277-295`)
+    - `List` and `Array` specializations (`src/Relude_NonEmpty.res:324-343`)
 - **Verification artifacts:**
   - `verification/nonempty-mkstring/nonempty_mkstring.smt2` — Z3 SMT-LIB2 (`QF_SLIA`) string-theory proofs for singleton, 2-element (including `""` tail element), multi-element, edge cases, and `showBy` formatting
   - `verification/nonempty-mkstring/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, 5 Z3 string-theory checks, and 5 real-code runtime checks against compiled `src/Relude_NonEmpty.res.mjs`)
@@ -30,7 +30,7 @@ description: "Formally verify Relude_NonEmpty.WithSequence.mkString (and showBy 
 Run:
 
 ```bash
-git diff <sync-commit> -- src/Relude_NonEmpty.res
+git diff ed2268a -- src/Relude_NonEmpty.res
 ```
 
 If the diff touches `mkString`, `showBy`, `show`, or `Show`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -49,9 +49,20 @@ Requirements: `z3` and `node`. Runtime is under 2 seconds.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Pre-fix baseline (expected failures)
+### Baseline at sync commit `ed2268a` (11 PASS, 0 FAIL)
 
-On the pre-fix baseline, `code_to_model_sync`, `z3:singleton_no_trailing_delimiter`, `z3:empty_strings_and_empty_delimiter_edges`, `z3:show_by_formatting`, `real_list_mkstring_singleton_and_multi`, `real_array_mkstring_singleton_and_multi`, `real_show_by_and_show`, and `real_custom_with_sequence_and_join_equivalence` fail as expected because `mkString` unconditionally appends `delim` even when `TailSequence.isEmpty(ys)` is `true`.
+**All 11 checks pass (11 PASS, 0 FAIL):**
+1. `code_to_model_sync` — confirms `src/Relude_NonEmpty.{res,res.mjs}` `mkString` dispatches on `TailSequence.isEmpty(ys)` in `WithSequence`, `List`, and `Array`.
+2. `z3:singleton_no_trailing_delimiter` (`unsat`) — proved for all strings `h, delim`: `mkString(delim, one(h)) == h`.
+3. `z3:two_element_and_empty_tail_element` (`unsat`) — proved for all strings `h, t1, delim`: `make(h, [t1]) == h ++ delim ++ t1`, including `t1 == ""`.
+4. `z3:multi_element_equivalence` (`unsat`) — proved for all strings `h, t1..t3, tail_str, delim`: 3-element, 4-element, and general non-empty tail join match spec.
+5. `z3:empty_strings_and_empty_delimiter_edges` (`unsat`) — proved for all strings `h, t1, delim`: `one("") == ""`, `make("", [""]) == delim`, empty delimiter, length preservation.
+6. `z3:show_by_formatting` (`unsat`) — proved for all shown strings `s1..s3`: singleton `"[!s1!]"` and multi-element `"[!s1, s2, ...]"` formatting.
+7. `real_list_mkstring_singleton_and_multi` — all 7 `NonEmpty.List.mkString` singleton & multi-element cases matched.
+8. `real_array_mkstring_singleton_and_multi` — all 7 `NonEmpty.Array.mkString` singleton & multi-element cases matched.
+9. `real_empty_string_tail_elements` — all 8 empty-string tail-element cases preserved delimiters (`TailSequence.isEmpty` check).
+10. `real_show_by_and_show` — all 12 `showBy` / `show` / `Show.show` cases matched for `List` and `Array`.
+11. `real_custom_with_sequence_and_join_equivalence` — all 1,344 exhaustive matrix checks (`List`, `Array`, `WithSequence(List)`, `WithSequence(Array)`) matched `elems.join(delim)`.
 
 ### Telling a Real Bug from a Modeling Error
 

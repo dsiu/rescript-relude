@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_NonEmpty.WithSequence.mkString (and showBy / show).
  *
- * Sync commit: pre-fix baseline (TBD after fix commit)
+ * Sync commit: ed2268a (fix(non-empty): omit delimiter for empty tail in Relude_NonEmpty.mkString)
  * Covers:
- *   - src/Relude_NonEmpty.res:223-226, 273-291 (compiled to src/Relude_NonEmpty.res.mjs)
+ *   - src/Relude_NonEmpty.res:223-230, 277-295 (compiled to src/Relude_NonEmpty.res.mjs:135-143, 491-499, 983-991)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).
  * Exit code: 0 if all checks pass, 1 if any check fails.
