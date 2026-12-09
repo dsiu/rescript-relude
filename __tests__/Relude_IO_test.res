@@ -4155,6 +4155,24 @@ testAsync("IO withDelayBefore unsafeRunAsync", onDone => {
 })
 
 describe("IO debounce", () => {
+  test("debounce uses physical equality without throwing on functional Async tokens", () => {
+    let d1 = IO.delay(100)
+    let d2 = IO.delay(100)
+    let sameRef = d1 === d1
+    let diffRef = d1 === d2
+
+    Jest.useFakeTimers()
+    let result = ref(None)
+    IO.debounce(~intervalMs=100, x => IO.pure(x * 2), 21)->IO.unsafeRunAsync(
+      res => result := Some(res),
+      _,
+    )
+    Jest.advanceTimersByTime(100)
+    Jest.useRealTimers()
+
+    expect((sameRef, diffRef, result.contents))->toEqual((true, false, Some(Ok(Some(42)))))
+  })
+
   // TODO: need to use fake timers
   Skip.testAsync("debounce", onDone => {
     // This will test that when a debounced IO is called, it will only let the most recent one go through
