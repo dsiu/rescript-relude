@@ -180,7 +180,22 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 
 ---
 
-### 10. `Relude_NonEmpty.WithSequence.mkString` (and `showBy` / `show`): Omit trailing delimiter for empty tail (upstream bug fix)
+### 10. `Relude_Option_Base.getOrThrow`: Throw on `None` and unbox nested `Some` via `Option.getOrThrow` (v12-port bug fix)
+
+- **PR / Commits:** `fix/option-get-or-throw` (`15cf4c8`)
+- **Affected function:**
+  - `Relude_Option_Base.getOrThrow` ([src/option/Relude_Option_Base.res](src/option/Relude_Option_Base.res), re-exported as `Relude_Option.getOrThrow` / `Relude.Option.getOrThrow`)
+- **Initial v12 port behavior (diverging from upstream `relude/src/option/Relude_Option_Base.re:119`):**
+  - Line 121 called `Option.getUnsafe(o)` (`%identity`, compiling to `function getOrThrow(o) { return o; }`) instead of a throwing unwrap (upstream used `Belt.Option.getExn`). On `None`, it silently returned `undefined` instead of throwing — breaking ReScript type soundness — and on nested `option<option<'a>>` values such as `Some(None)`, it skipped `Primitive_option.valFromOption` and leaked the internal boxed sentinel `{ BS_PRIVATE_NESTED_SOME_NONE: 0 }`.
+- **New behavior in this port (restores upstream throwing unwrap semantics):**
+  - Calls ReScript v12 stdlib `Option.getOrThrow(o)` (compiling to `Stdlib_Option.getOrThrow(o, undefined)`), which throws `Panic` (`Option.getOrThrow called for None value`) on `None` and properly unboxes `Some(v)` via `Primitive_option.valFromOption` (including nested `Some(None)` and `Some(Some(v))`).
+- **Public signature impact:** None (`'a. option<'a> => 'a`). Exported names and types are unchanged.
+- **Formal verification:** `node verification/option-get-or-throw/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-option-get-or-throw/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Option_test.res` (`getOrThrow extracts value when option is Some`, `getOrThrow unboxes nested option`, `getOrThrow throws when option is None`).
+
+---
+
+### 11. `Relude_NonEmpty.WithSequence.mkString` (and `showBy` / `show`): Omit trailing delimiter for empty tail (upstream bug fix)
 
 - **PR / Commits:** `fix/nonempty-mkstring` (`ed2268a`)
 - **Affected functions:**
