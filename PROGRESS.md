@@ -1,7 +1,7 @@
 # Formal Verification & Bug-Fix Progress
 
 **Last updated:** 2026-12-09
-**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PRs #7–#9 merges `27a10c5`, `e2327c9`, `c5078b6`)
+**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PRs #10–#13 merges `b0a324f`, `aa7067b`, `b941da4`, `17aea0e`)
 **Original Relude reference repo:** `/Users/dsiu/code/playground/relude`
 
 ---
@@ -39,7 +39,7 @@ Follow this exact workflow for every fix in subsequent sessions:
 
 ---
 
-## Completed Fixes (9 PRs Merged, 97/97 Verification Checks Passing)
+## Completed Fixes (13 PRs Merged, 140/140 Verification Checks Passing)
 
 | PR | Merge Commit | Module / Scope | Upstream? | Formal Verification Suite | Checks |
 |---|---|---|---|---|---|
@@ -52,38 +52,21 @@ Follow this exact workflow for every fix in subsequent sessions:
 | [#7](https://github.com/dsiu/rescript-relude/pull/7) | `27a10c5` | `Relude_IO.debounce`: physical equality `===` instead of structural `==` (`Primitive_object.equal` threw `Invalid_argument("equal: functional value")` on distinct `Async` tokens) | v12 port | `verification/io-debounce-equality/verify.mjs` | 10/10 PASS |
 | [#8](https://github.com/dsiu/rescript-relude/pull/8) | `e2327c9` | `Relude_IO.debounce` & `Relude_IO.throttle`: staged uncurried signatures (`(...) => 'r => t<option<'a>, 'e>`) preserving `ref` state across calls | v12 port | `verification/io-debounce-throttle-staging/verify.mjs` | 10/10 PASS |
 | [#9](https://github.com/dsiu/rescript-relude/pull/9) | `c5078b6` | `Relude_IO.debounce(~immediate=true)`: run leading-edge cooldown timer via exhaustive `switch` so `currentlyDebouncedIO` resets to `None` after `intervalMs` | Yes | `verification/io-debounce-immediate/verify.mjs` | 11/11 PASS |
+| [#10](https://github.com/dsiu/rescript-relude/pull/10) | `b0a324f` | `Relude_Option_Base.getOrThrow`: replace `Option.getUnsafe(o)` (`%identity`) with `Option.getOrThrow(o)` so `None` throws and nested `Some(None)` unboxes soundly | v12 port | `verification/option-get-or-throw/verify.mjs` | 10/10 PASS |
+| [#11](https://github.com/dsiu/rescript-relude/pull/11) | `aa7067b` | `Relude_NonEmpty.WithSequence.mkString` (`showBy`/`show`): omit delimiter when `TailSequence.isEmpty(ys)` while preserving delimiters for non-empty tails with `""` elements | Yes | `verification/nonempty-mkstring/verify.mjs` | 11/11 PASS |
+| [#12](https://github.com/dsiu/rescript-relude/pull/12) | `b941da4` | `Relude_AsyncResult.apply`: return `Loading` instead of `Init` for `(Loading, Complete(Ok(_)))` and `(Loading, Reloading(Ok(_)))` (6×6 Z3 proof) | Yes | `verification/async-result-apply/verify.mjs` | 11/11 PASS |
+| [#13](https://github.com/dsiu/rescript-relude/pull/13) | `17aea0e` | `Relude_SequenceZipper` & `Relude_TreeZipper` `move*TimesWithClamp`: no-op (`times <= 0` guard) instead of clamping to far boundary on negative counts | Yes | `verification/zipper-move-times-clamp/verify.mjs` | 11/11 PASS |
 
-Current baseline on `rescript-v12` (`c5078b6`):
+Current baseline on `rescript-v12` (`17aea0e`):
 - **Build:** 192/192 modules compiled, 0 warnings.
-- **Jest:** 47/47 suites passed (2408 passed, 9 skipped, 2417 total).
-- **Formal verifiers:** 97/97 checks passed across 9 suites.
+- **Jest:** 47/47 suites passed (2430 passed, 9 skipped, 2439 total).
+- **Formal verifiers:** 140/140 checks passed across 13 suites.
 
 ---
 
 ## Remaining Candidate Fixes (Prioritized)
 
-### 1. Recommended Next: `Relude_Option_Base.getOrThrow` (v12-port type-unsoundness bug)
-- **Location:** `src/option/Relude_Option_Base.res:121` (upstream: `relude/src/option/Relude_Option_Base.re:119`)
-- **Origin:** **v12-port-specific**
-- **Bug:** Calls `Option.getUnsafe(o)` (`%identity`), which silently returns `undefined` on `None` instead of throwing (upstream used `Belt.Option.getExn`; ReScript v12 stdlib throwing equivalent is `Option.getOrThrow(o)`).
-- **Public signature impact:** None (`'a. option<'a> => 'a`).
-
-### 2. `Relude_AsyncResult.apply`: `(Loading, Complete(Ok(_)))` and `(Loading, Reloading(Ok(_)))` return `Init` instead of `Loading`
-- **Location:** `src/Relude_AsyncResult.res:418, 420` (upstream: `relude/src/Relude_AsyncResult.re:412, 414`)
-- **Origin:** **Upstream** (copy-paste error from `Init` cases; breaks symmetry with `(Complete(Ok(f)), Loading) => Loading` and `AsyncData.apply(Loading, Complete(_)) => Loading`).
-- **Public signature impact:** None. Ideal for exhaustive 6×6 (36-case) Z3 proof.
-
-### 3. `Relude_SequenceZipper` & `Relude_TreeZipper`: `move*TimesWithClamp` jumps to far boundary on negative `times`
-- **Location:** `src/Relude_SequenceZipper.res:616-624` (inherited by `Relude_ListZipper`, `Relude_ArrayZipper`) and `src/Relude_TreeZipper.res:314-317, 368-371, 429-432, 482-485`
-- **Origin:** **Upstream** (`move*Times` returns `None` for both `times < 0` and overshoot, so `move*TimesWithClamp(-1, z)` jumps to start/end/top/bottom instead of 0 moves).
-- **Public signature impact:** None. Ideal for `QF_LIA` Z3 clamping proof.
-
-### 4. `Relude_NonEmpty.WithSequence.mkString` (and `showBy` / `show`): Trailing delimiter on singleton `NonEmpty`
-- **Location:** `src/Relude_NonEmpty.res:223-226` (upstream: `relude/src/Relude_NonEmpty.re:231-235`)
-- **Origin:** **Upstream** (`NonEmpty.List.mkString(",", NonEmpty.List.one("a"))` returns `"a,"`; `showBy` returns `"[!a, !]"`).
-- **Public signature impact:** None.
-
-### 5. `Relude_Extensions_BoundedEnum.inverseMap*`: Broken v12 uncurried staging rebuilds lookup list / `Map.Make` on every call
+### 1. `Relude_Extensions_BoundedEnum.inverseMap*`: Broken v12 uncurried staging rebuilds lookup list / `Map.Make` on every call
 - **Location:** `src/extensions/Relude_Extensions_BoundedEnum.res:69-188` (`inverseMapEqBy`, `inverseMapEq`, `inverseMapOrdBy`, `inverseMapOrd`, `inverseMapString`)
 - **Origin:** **v12-port-specific**
 - **Requires user decision before implementing:** Staging lookup construction (`(...) => a => option<E.t>`) changes the v12 uncurried call shape (same tradeoff as PR #8).
@@ -93,4 +76,4 @@ Current baseline on `rescript-v12` (`c5078b6`):
 ## How to Resume in a New Session
 
 Start a new session with:
-> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then tackle the next candidate fix(es) in `PROGRESS.md` (starting with `Relude_Option_Base.getOrThrow`, `Relude_AsyncResult.apply`, `Relude_SequenceZipper`/`Relude_TreeZipper` `move*TimesWithClamp`, or `Relude_NonEmpty.mkString`) following the established multi-agent workflow.
+> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then discuss or implement the remaining candidate fix in `PROGRESS.md` (`Relude_Extensions_BoundedEnum.inverseMap*`, which changes v12 uncurried call shape) or audit for any additional bugs.
