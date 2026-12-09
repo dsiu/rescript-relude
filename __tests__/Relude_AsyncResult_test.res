@@ -542,10 +542,10 @@ describe("AsyncResult", () => {
     ->toEqual(AsyncResult.loading)
   )
 
-  test("apply Loading & Reloading Ok = Init", () =>
+  test("apply Loading & Reloading Ok = Loading", () =>
     AsyncResult.apply(AsyncResult.loading, AsyncResult.reloadingOk("ok"))
     ->expect
-    ->toEqual(AsyncResult.init)
+    ->toEqual(AsyncResult.loading)
   )
 
   test("apply Loading & Reloading Error = Reloading Error", () =>
@@ -554,10 +554,10 @@ describe("AsyncResult", () => {
     ->toEqual(AsyncResult.reloadingError("error"))
   )
 
-  test("apply Loading & Complete Ok = Init", () =>
+  test("apply Loading & Complete Ok = Loading", () =>
     AsyncResult.apply(AsyncResult.loading, AsyncResult.completeOk("ok"))
     ->expect
-    ->toEqual(AsyncResult.init)
+    ->toEqual(AsyncResult.loading)
   )
 
   test("apply Loading & Complete Error = Complete Error", () =>
@@ -709,6 +709,44 @@ describe("AsyncResult", () => {
     ->expect
     ->toEqual(AsyncResult.completeError("error"))
   )
+
+  test("apply Loading symmetry and Applicative Interchange/Composition regressions", () => {
+    let f = x => x + 1
+    let g = x => x * 2
+    let compose = fn1 => fn2 => x => fn1(fn2(x))
+    let interchangeLhs = AsyncResult.apply(AsyncResult.loading, AsyncResult.pure(5))
+    let interchangeRhs = AsyncResult.apply(AsyncResult.pure(fn => fn(5)), AsyncResult.loading)
+    let compositionLhs = AsyncResult.apply(
+      AsyncResult.apply(
+        AsyncResult.apply(AsyncResult.pure(compose), AsyncResult.loading),
+        AsyncResult.init,
+      ),
+      AsyncResult.completeOk(5),
+    )
+    let compositionRhs = AsyncResult.apply(
+      AsyncResult.loading,
+      AsyncResult.apply(AsyncResult.init, AsyncResult.completeOk(5)),
+    )
+    expect((
+      AsyncResult.apply(AsyncResult.loading, AsyncResult.reloadingOk(5)),
+      AsyncResult.apply(AsyncResult.reloadingOk(f), AsyncResult.loading),
+      AsyncResult.apply(AsyncResult.loading, AsyncResult.completeOk(5)),
+      AsyncResult.apply(AsyncResult.completeOk(g), AsyncResult.loading),
+      interchangeLhs,
+      interchangeRhs,
+      compositionLhs,
+      compositionRhs,
+    ))->toEqual((
+      AsyncResult.loading,
+      AsyncResult.loading,
+      AsyncResult.loading,
+      AsyncResult.loading,
+      AsyncResult.loading,
+      AsyncResult.loading,
+      AsyncResult.loading,
+      AsyncResult.loading,
+    ))
+  })
 
   test("bind Init", () =>
     AsyncResult.bind(AsyncResult.init, a => AsyncResult.reloadingOk(a))

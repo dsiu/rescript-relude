@@ -415,9 +415,9 @@ let apply: 'a 'b 'e. (t<'a => 'b, 'e>, t<'a, 'e>) => t<'b, 'e> = (ff, fa) =>
 
   | (Loading, Init) => Loading
   | (Loading, Loading) => Loading
-  | (Loading, Reloading(Ok(_))) => Init
+  | (Loading, Reloading(Ok(_))) => Loading
   | (Loading, Reloading(Error(_)) as r) => r
-  | (Loading, Complete(Ok(_))) => Init
+  | (Loading, Complete(Ok(_))) => Loading
   | (Loading, Complete(Error(_)) as r) => r
 
   | (Reloading(Ok(_)), Init) => Init
