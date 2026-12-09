@@ -141,6 +141,44 @@ describe("ListZipper", () => {
     )->toEqual(Some(LZ.make(list{2, 1}, 3, list{4, 5})))
   )
 
+  test("traverse visits left in logical order for ListZipper and ArrayZipper", () => {
+    module AZ = Relude.ArrayZipper
+    module ValidationNel = Relude.Validation.WithErrors(
+      Relude.NonEmpty.List.SemigroupAny,
+      {
+        type t = int
+      },
+    )
+    module LZValTraversable = LZ.Traversable(ValidationNel.Applicative)
+    module AZValTraversable = AZ.Traversable(ValidationNel.Applicative)
+    module LZListTraversable = LZ.Traversable(Relude.List.Applicative)
+    module AZListTraversable = AZ.Traversable(Relude.List.Applicative)
+
+    let lz = LZ.make(list{2, 1}, 3, list{4, 5})
+    let az = AZ.make([2, 1], 3, [4, 5])
+    let lzSmall = LZ.make(list{2, 1}, 3, list{})
+    let lzStart = LZ.make(list{}, 1, list{2, 3})
+    let azSmall = AZ.make([2, 1], 3, [])
+    let azStart = AZ.make([], 1, [2, 3])
+    let expectedErr = Relude.Validation.VError(Relude.Nel.make(1, list{2, 3, 4, 5}))
+
+    expect((
+      LZValTraversable.traverse(Relude.Validation.errorNel, lz),
+      LZValTraversable.traverse(Relude.Validation.errorNel, lz->LZ.moveRightWithClamp),
+      AZValTraversable.traverse(Relude.Validation.errorNel, az),
+      AZValTraversable.traverse(Relude.Validation.errorNel, az->AZ.moveLeftWithClamp),
+      LZListTraversable.traverse(a => list{a, a * 10}, lzSmall)->Relude.List.map(LZ.toList, _),
+      AZListTraversable.traverse(a => list{a, a * 10}, azSmall)->Relude.List.map(AZ.toArray, _),
+    ))->toEqual((
+      expectedErr,
+      expectedErr,
+      expectedErr,
+      expectedErr,
+      LZListTraversable.traverse(a => list{a, a * 10}, lzStart)->Relude.List.map(LZ.toList, _),
+      AZListTraversable.traverse(a => list{a, a * 10}, azStart)->Relude.List.map(AZ.toArray, _),
+    ))
+  })
+
   test("toSequence", () =>
     expect(LZ.make(list{2, 1}, 3, list{4, 5})->LZ.toSequence)->toEqual(
       LS.fromList(list{1, 2, 3, 4, 5}),
