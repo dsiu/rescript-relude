@@ -263,7 +263,55 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 
 ---
 
-### 15. `Relude_String.replaceFirst`: Literal replacement without JS `$` pattern expansion (upstream bug fix)
+### 15. `Relude_Ordering.BoundedEnum.toEnum`: Return `None` for out-of-range ints (upstream bug fix)
+
+- **PR / Commits:** `fix/ordering-to-enum-bijection` (`6bbbde6`)
+- **Affected function:**
+  - `Relude_Ordering.BoundedEnum.toEnum` ([src/Relude_Ordering.res](src/Relude_Ordering.res))
+- **Upstream & initial port behavior (verified against upstream `relude/src/Relude_Ordering.re:112-118`):**
+  - `BoundedEnum.toEnum` was defined as `i => Some(fromInt(i))`, which mapped every `i < 0` to `Some(#less_than)` and every `i > 0` to `Some(#greater_than)` and never returned `None`. This violated the `BOUNDED_ENUM` partial-bijection invariant (`toEnum(i) == Some(x) <=> fromEnum(x) == i` and `|{i | toEnum(i) != None}| == cardinality == 3`).
+- **New behavior in this port:**
+  - `BoundedEnum.toEnum` matches exhaustively on `{-1, 0, 1}` (`-1 => Some(#less_than)`, `0 => Some(#equal_to)`, `1 => Some(#greater_than)`, `_ => None`), satisfying the `BOUNDED_ENUM` partial-bijection, injectivity, cardinality, and order-preservation laws while keeping `Ordering.fromInt` clamping semantics unchanged.
+- **Public signature impact:** None. Exported `BoundedEnum: Relude_Interface.BOUNDED_ENUM with type t = t` module signature (`toEnum: int => option<t>`) and `fromInt: int => t` are unchanged.
+- **Formal verification:** `node verification/ordering-to-enum-bijection/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-ordering-to-enum-bijection/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Ordering_test.res` (`Ordering` `fromInt`/`toInt` and `Ordering BoundedEnum` `cardinality`, `fromEnum`, `toEnum`, and `toEnum(fromEnum(x))` round-trip).
+
+---
+
+### 16. `Relude_Js_Promise.toIO` and `toIOLazy`: Guarantee single-shot `onDone` callback when `onDone(Ok(v))` throws (upstream bug fix)
+
+- **PR / Commits:** `fix/js-promise-to-io-single-shot` (`9bf4619`)
+- **Affected functions:**
+  - `Relude_Js_Promise.toIO` ([src/js/Relude_Js_Promise.res](src/js/Relude_Js_Promise.res))
+  - `Relude_Js_Promise.toIOLazy` ([src/js/Relude_Js_Promise.res](src/js/Relude_Js_Promise.res))
+- **Upstream & initial port behavior (verified against upstream `relude/src/js/Relude_Js_Promise.re:15-38` and pre-fix `src/js/Relude_Js_Promise.res.mjs`):**
+  - Both `toIO` and `toIOLazy` chained `promise->Promise.then(v => Promise.resolve(onDone(Ok(v))))->Promise.catch(e => Promise.resolve(onDone(Error(e))))->ignore`.
+  - When a promise resolved and `onDone(Ok(v))` threw an exception, the `.then` promise rejected with that exception and the chained `.catch` intercepted it, invoking `onDone(Error(e))` a second time and violating `Relude_IO.async`'s single-shot callback contract.
+- **New behavior in this port:**
+  - `toIO` guards `onDone` with a `settled = ref(false)` state flag inside a local `finish` helper using exhaustive `switch settled.contents` so `onDone` is invoked at most once (never both `Ok` and `Error`), and `.catch` settles cleanly (`Promise.resolve()`) when `onDone(Ok(v))` throws.
+  - `toIOLazy` delegates to `Relude_IO.suspendIO(() => runPromise()->toIO)`, preserving lazy thunk evaluation and inheriting the same single-shot guarantee without duplication.
+- **Public signature impact:** None. Exported names (`toIO`, `toIOLazy`, `fromIOWithResult`, `fromIO`, `fromIOExn`, `fromIOJsExn`) and types are unchanged.
+- **Formal verification:** `node verification/js-promise-to-io-single-shot/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-js-promise-to-io-single-shot/SKILL.md`).
+- **Regression tests:** `__tests__/js/Relude_Js_Promise_test.res` (`toIO invokes onDone once when onDone(Ok) throws`, `toIOLazy invokes onDone once when onDone(Ok) throws`).
+
+---
+
+### 17. `Relude_SequenceZipper.WithSequence.Traversable.traverse`: Visit `left` sequence in logical order (upstream bug fix)
+
+- **PR / Commits:** `fix/sequence-zipper-traverse-order` (`05ce354`)
+- **Affected functions:**
+  - `Relude_SequenceZipper.WithSequence.Traversable.traverse` and `sequence` ([src/Relude_SequenceZipper.res](src/Relude_SequenceZipper.res), inherited by `Relude_ListZipper` and `Relude_ArrayZipper`)
+- **Upstream & initial port behavior (verified against upstream `relude/src/Relude_SequenceZipper.re:263-269`):**
+  - `Zipper(left, focus, right)` stores `left` in reverse order (so `head(left)` is immediately left of `focus`). While `foldLeft`, `foldRight`, `Foldable.foldMap`, and `toSequence` reverse `left` to visit elements in logical order `reverse(left) ++ [focus] ++ right`, `Traversable.traverse` called `STraversable.traverse(f, left)` directly on the reversed storage sequence. This violated the Traversable-Foldable consistency law (`foldMapDefault(f, z) != Foldable.foldMap(f, z)`) and made traversal effect order depend on focus position for any non-commutative `Applicative` (`List`, `Validation`, `Writer`, `State`, `Result`, `IO`).
+- **New behavior in this port:**
+  - `Traversable.traverse` traverses `S.reverse(left)` in logical order and reverses the traversed left sequence back when reconstructing the zipper (`make(S.reverse(x), y, z)`). Effect order now equals `reverse(left) ++ [focus] ++ right`, matches `Foldable.foldMap`, is invariant under `moveLeft`/`moveRight`, and preserves the internal reversed `left` storage invariant.
+- **Public signature impact:** None. Exported module shapes, functor signatures, and `.res.mjs` exports are unchanged.
+- **Formal verification:** `node verification/sequence-zipper-traverse-order/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node; skill `.claude/skills/verify-sequence-zipper-traverse-order/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_ListZipper_test.res` (`traverse visits left in logical order for ListZipper and ArrayZipper`).
+
+---
+
+### 18. `Relude_String.replaceFirst`: Literal replacement without JS `$` pattern expansion (upstream bug fix)
 
 - **PR / Commits:** `fix/string-replace-first-literal` (`3f0f991`)
 - **Affected functions:**

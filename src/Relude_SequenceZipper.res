@@ -252,7 +252,10 @@ module WithSequence = (S: Relude_Interface.SEQUENCE) => {
 
     let traverse: 'a 'b. ('a => A.t<'b>, t<'a>) => A.t<t<'b>> = (f, Zipper(left, focus, right)) =>
       \"<*>"(
-        \"<*>"(\"<$>"(x => y => z => make(x, y, z), STraversable.traverse(f, left)), f(focus)),
+        \"<*>"(
+          \"<$>"(x => y => z => make(S.reverse(x), y, z), STraversable.traverse(f, S.reverse(left))),
+          f(focus),
+        ),
         STraversable.traverse(f, right),
       )
 
