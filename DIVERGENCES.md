@@ -223,3 +223,19 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names and types (`let apply: 'a 'b 'e. (t<'a => 'b, 'e>, t<'a, 'e>) => t<'b, 'e>`) are unchanged.
 - **Formal verification:** `node verification/async-result-apply/verify.mjs` (11/11 checks, Z3 algebraic-datatype proofs over all 36 pairs / 216 triples + Node runtime suite; skill `.claude/skills/verify-async-result-apply/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_AsyncResult_test.res` (updated `apply Loading & Reloading Ok = Loading` and `apply Loading & Complete Ok = Loading`, plus `apply Loading symmetry and Applicative Interchange/Composition regressions`).
+
+---
+
+### 13. `Relude_SequenceZipper` and `Relude_TreeZipper`: `move*TimesWithClamp` no-op on non-positive `times` (upstream bug fix)
+
+- **PR / Commits:** `fix/zipper-move-times-clamp` (`687b52f`)
+- **Affected functions:**
+  - `Relude_SequenceZipper.WithSequence.moveLeftTimesWithClamp` and `moveRightTimesWithClamp` ([src/Relude_SequenceZipper.res](src/Relude_SequenceZipper.res), inherited by `Relude_ListZipper` and `Relude_ArrayZipper`)
+  - `Relude_TreeZipper.moveLeftTimesWithClamp`, `moveRightTimesWithClamp`, `moveUpTimesWithClamp`, and `moveDownTimesWithClamp` ([src/Relude_TreeZipper.res](src/Relude_TreeZipper.res), also used by `moveOnceBy` / `moveBy`)
+- **Upstream & initial port behavior (verified against upstream `relude/src/Relude_SequenceZipper.re:635-647` and `relude/src/Relude_TreeZipper.re:303-489`):**
+  - `move*Times` returned `None` for both `times < 0` and boundary overshoot. Because `move*TimesWithClamp` unconditionally fell back on `None` via `Relude_Option.getOrElseLazy` to `moveStart` / `moveEnd` / `moveLeftToStart` / `moveRightToEnd` / `moveUpToTop` / `moveDownToBottom`, passing a negative count (e.g., `-1`) jumped all the way to the far boundary instead of performing 0 moves.
+- **New behavior in this port:**
+  - All six `move*TimesWithClamp` functions guard `switch times <= 0 { | true => z | false => ... }`, returning the zipper unchanged for non-positive `times` while preserving exact in-bounds stepping and boundary clamping for `times > 0`.
+- **Public signature impact:** None. Exported names and types (`'a. (int, t<'a>) => t<'a>`) are unchanged.
+- **Formal verification:** `node verification/zipper-move-times-clamp/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-zipper-move-times-clamp/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_ListZipper_test.res` (`moveLeftTimesWithClamp and moveRightTimesWithClamp non-positive times`, covering `ListZipper` and `ArrayZipper`) and `__tests__/Relude_TreeZipper_test.res` (`move*TimesWithClamp non-positive times`, covering all 4 functions and `moveOnceBy` `#*WithClamp`).

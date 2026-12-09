@@ -312,9 +312,13 @@ let rec moveLeftTimes: 'a. (int, t<'a>) => option<t<'a>> = (times, zipper) =>
 Move the focus to the left a number of times, stopping if the leftmost sibling is reached
 ")
 let moveLeftTimesWithClamp: 'a. (int, t<'a>) => t<'a> = (times, zipper) =>
-  zipper
-  ->(moveLeftTimes(times, _))
-  ->(Relude_Option.getOrElseLazy(() => moveLeftToStart(zipper), _))
+  switch times <= 0 {
+  | true => zipper
+  | false =>
+    zipper
+    ->(moveLeftTimes(times, _))
+    ->(Relude_Option.getOrElseLazy(() => moveLeftToStart(zipper), _))
+  }
 
 @ocaml.doc("
 Moves the focus one sibling to the right (if possible)
@@ -366,9 +370,13 @@ let rec moveRightTimes: 'a. (int, t<'a>) => option<t<'a>> = (times, zipper) =>
 Move the focus to the right a number of times, stopping if the rightmost sibling is reached
 ")
 let moveRightTimesWithClamp: 'a. (int, t<'a>) => t<'a> = (times, zipper) =>
-  zipper
-  ->(moveRightTimes(times, _))
-  ->(Relude_Option.getOrElseLazy(() => zipper->moveRightToEnd, _))
+  switch times <= 0 {
+  | true => zipper
+  | false =>
+    zipper
+    ->(moveRightTimes(times, _))
+    ->(Relude_Option.getOrElseLazy(() => zipper->moveRightToEnd, _))
+  }
 
 @ocaml.doc("
 Moves the focus up one level to the parent (if possible)
@@ -427,9 +435,13 @@ let rec moveUpTimes: 'a. (int, t<'a>) => option<t<'a>> = (times, zipper) =>
 Moves the zipper up a number of times, stopping if the top is reached
 ")
 let moveUpTimesWithClamp: 'a. (int, t<'a>) => t<'a> = (times, zipper) =>
-  zipper
-  ->(moveUpTimes(times, _))
-  ->(Relude_Option.getOrElseLazy(() => zipper->moveUpToTop, _))
+  switch times <= 0 {
+  | true => zipper
+  | false =>
+    zipper
+    ->(moveUpTimes(times, _))
+    ->(Relude_Option.getOrElseLazy(() => zipper->moveUpToTop, _))
+  }
 
 @ocaml.doc("
 Moves the focus down to the first child (if possible)
@@ -480,9 +492,13 @@ Moves the zipper down a number of times, stopping when we get as low as we can,
 staying on the left-most child branches.
 ")
 let moveDownTimesWithClamp: 'a. (int, t<'a>) => t<'a> = (times, zipper) =>
-  zipper
-  ->(moveDownTimes(times, _))
-  ->(Relude_Option.getOrElseLazy(() => zipper->moveDownToBottom, _))
+  switch times <= 0 {
+  | true => zipper
+  | false =>
+    zipper
+    ->(moveDownTimes(times, _))
+    ->(Relude_Option.getOrElseLazy(() => zipper->moveDownToBottom, _))
+  }
 
 @ocaml.doc("
 Types of movements we can make in a TreeZipper
