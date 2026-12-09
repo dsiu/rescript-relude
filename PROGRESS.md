@@ -1,7 +1,7 @@
 # Formal Verification & Bug-Fix Progress
 
 **Last updated:** 2026-12-09
-**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PR #4 merge `39ea972`)
+**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PR #5 merge `fc9aadb`)
 **Original Relude reference repo:** `/Users/dsiu/code/playground/relude`
 
 ---
@@ -32,10 +32,11 @@ Follow this exact workflow for every fix in subsequent sessions:
 - **Divergence tracking:** Every post-port bug fix that changes observable behavior from original Relude is recorded in [DIVERGENCES.md](DIVERGENCES.md) and [audit/relude-function-and-test-differences.md](audit/relude-function-and-test-differences.md) in the same PR (enforced in [AGENTS.md](AGENTS.md)).
 - **Code style:** Prefer idiomatic functional ReScript v12 (`switch` over `if`/`else`, `Stdlib.Ordering`, tail recursion / `List.reverse` over repeated `List.concat`) when performance is not negatively impacted.
 - **IEEE-754 edge cases (PR #4):** Confirmed standard across mainstream languages — `round(v)` returning `-0.0` for `v ∈ (-0.5, 0)` matches IEEE-754 / JS / C / Rust / OCaml / Go; `fractionalPart(±Infinity)` returning `NaN` matches Rust `f64::fract`, Go `math.Modf`, and IEEE-754 `∞ - ∞ = NaN`.
+- **Upstream style fidelity (PR #5):** Prefer keeping original Relude idioms (e.g., `Relude_Option.forEach` in `Relude_Timer.repeatTimes` `cancel()`) when behavior is identical and performance impact is negligible.
 
 ---
 
-## Completed Fixes (4 PRs Merged, 45/45 Verification Checks Passing)
+## Completed Fixes (5 PRs Merged, 55/55 Verification Checks Passing)
 
 | PR | Merge Commit | Module / Scope | Upstream? | Formal Verification Suite | Checks |
 |---|---|---|---|---|---|
@@ -43,26 +44,18 @@ Follow this exact workflow for every fix in subsequent sessions:
 | [#2](https://github.com/dsiu/rescript-relude/pull/2) | `9cc949f` | `Relude_Extensions_BoundedEnum.fromThenToAsList`: zero-step termination, interior bounds, wrong direction, 32-bit overflow, exhaustive `switch` | Yes | `verification/bounded-enum-from-then-to/verify.mjs` | 10/10 PASS |
 | [#3](https://github.com/dsiu/rescript-relude/pull/3) | `f8f485f` | `Relude_Throttle` & `Relude_Debounce`: timer state coherence, `cancel()`, thrown callbacks, re-entrancy | Yes | `verification/throttle-debounce-state/verify.mjs` | 10/10 PASS |
 | [#4](https://github.com/dsiu/rescript-relude/pull/4) | `39ea972` | `Relude_Float`: `bottom` (`-.Float.Constants.maxValue`), `fractionalPart` (no 32-bit truncation), `round` (`Math.round`) | Yes | `verification/float-rounding-bounds/verify.mjs` | 9/9 PASS |
+| [#5](https://github.com/dsiu/rescript-relude/pull/5) | `fc9aadb` | `Relude_Timer.repeatTimes`: `times <= 0` no-op guard, count/cancel before `f()` (throw & re-entrancy safety), idempotent `cancel()` (`timerId := None`) | Yes | `verification/timer-repeat-times/verify.mjs` | 10/10 PASS |
 
-Current baseline on `rescript-v12` (`39ea972`):
+Current baseline on `rescript-v12` (`fc9aadb`):
 - **Build:** 192/192 modules compiled, 0 warnings.
-- **Jest:** 47/47 suites passed (2398 passed, 9 skipped, 2407 total).
-- **Formal verifiers:** 45/45 checks passed across 4 suites.
+- **Jest:** 47/47 suites passed (2401 passed, 9 skipped, 2410 total).
+- **Formal verifiers:** 55/55 checks passed across 5 suites.
 
 ---
 
 ## Remaining Candidate Fixes (Prioritized)
 
-### 1. Recommended Next: `Relude_Timer.repeatTimes`
-- **Location:** `src/Relude_Timer.res:28-40` (upstream: `relude/src/Relude_Timer.re:30-51`)
-- **Origin:** Upstream bug. **Zero signature change.**
-- **Bugs:**
-  1. `times <= 0` unconditionally schedules `setInterval`; `callCount` increments `0 → 1`, so `callCount == times` is never reached → infinite leaked interval.
-  2. `f()` runs *before* incrementing `callCount` and checking `cancel()`; an exception in `f()` skips counting and cancellation.
-  3. `cancel()` calls `clearInterval` without resetting `timerId := None`.
-- **Formal verification fit:** High — Z3 bounded state-machine model + Node mocked-clock harness over `{tick, tick_throws, cancel}` and symbolic `times` (analogous to PR #3).
-
-### 2. `Relude_SequenceZipper.moveToIndexWithMod` & `Relude_List_Base.chunk`
+### 1. Recommended Next: `Relude_SequenceZipper.moveToIndexWithMod` & `Relude_List_Base.chunk`
 - **Locations:**
   - `src/Relude_SequenceZipper.res:644-647` (upstream: `relude/src/Relude_SequenceZipper.re:668-672`)
   - `src/list/Relude_List_Base.res:558-562` (upstream: `relude/src/list/Relude_List_Base.re:595-598`)
@@ -72,7 +65,7 @@ Current baseline on `rescript-v12` (`39ea972`):
   2. `List.chunk`: missing `size < 1` guard (unlike `Relude_Array_Base.chunk:815-823`), causing stack overflow on `size <= 0` for non-empty lists (and `size < 0` on `list{}`).
 - **Formal verification fit:** High — Z3 `QF_BV` proof over all 32-bit signed ints for Euclidean modulo (`0 <= modTarget < len`, no overflow) + Z3 termination proof and Node partition invariants for `chunk`.
 
-### 3. `Relude_IO.debounce` & `Relude_IO.throttle`
+### 2. `Relude_IO.debounce` & `Relude_IO.throttle`
 - **Location:** `src/Relude_IO.res:1330-1409` (upstream: `relude/src/Relude_IO.re:1508-1586`)
 - **Origin:** Primary bugs are **v12-port-specific**; `immediate=true` lock-up is **upstream**.
 - **Bugs:**
@@ -86,4 +79,4 @@ Current baseline on `rescript-v12` (`39ea972`):
 ## How to Resume in a New Session
 
 Start a new session with:
-> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then continue with fix #1 (`Relude_Timer.repeatTimes`) following the established multi-agent workflow.
+> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then continue with fix #1 (`Relude_SequenceZipper.moveToIndexWithMod` & `Relude_List_Base.chunk`) following the established multi-agent workflow.
