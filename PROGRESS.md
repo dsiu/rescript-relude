@@ -71,11 +71,52 @@ Current baseline on `rescript-v12` (`f79bdcb`):
 
 ## Remaining Candidate Fixes (Prioritized)
 
-None currently queued. All 14 identified bug fixes have been implemented, formally verified, and merged.
+Identified via full-codebase audit on `rescript-v12` (`1017f33`); every counterexample below was verified against compiled `.res.mjs` output.
+
+### Tier 1 — Highest-Impact Unambiguous Bugs
+
+1. **`Relude_IO.compose` (`<<<` / `>>>`) uncurried staging bug (`src/Relude_IO.res:512-750`) [v12 port]:**
+   - Partial application of 3-arg uncurried `>>` and `x => getAToB()(x)` defers `Suspend`/`Map`/`Apply` thunks out of `unsafeRunAsync` into the returned pure function `'a => 'c` (`count == 0` after `unsafeRunAsync`, then increments on every `fn(x)` call).
+   - **FV approach:** Z3 `QF_LIA` effect-execution-count model (1 during `unsafeRunAsync`, 0 during subsequent `fn(x)` calls) + Node runtime checks.
+2. **`Relude_Js_Promise.toIO` & `toIOLazy` double `onDone` callback (`src/js/Relude_Js_Promise.res:12-30`) [Upstream]:**
+   - `.catch` is chained *after* `.then(v => Promise.resolve(onDone(Ok(v))))`, so if `onDone(Ok(v))` throws, `.catch` fires `onDone(Error(e))` a second time, violating `IO.async`'s single-shot contract.
+   - **FV approach:** Z3 finite-state / `QF_LIA` single-shot `onDone` proof + Node runtime checks.
+3. **`Relude_Decimal.show` numerically wrong & malformed output for `exponent < 0` (`src/Relude_Decimal.res:65-79`) [Upstream]:**
+   - `Decimal(5, -2)` (`0.05`) renders as `".5"` (10× wrong), `Decimal(5, -3)` as `".5"` (100× wrong), `Decimal(-5, -2)` as `".-5"` (invalid syntax + 10× wrong), `Decimal(0, -2)` as `".0"`.
+   - **FV approach:** Z3 `QF_SLIA` (sign placement, zero-padding length, decimal-value preservation).
+4. **`Relude_String.replaceFirst` silent JS `$` pattern expansion (`src/Relude_String.res:683-684`) [Upstream]:**
+   - Delegates to JS `String.prototype.replace`, expanding `$&`, `$$`, `` $` ``, `$'` in `replaceWith` (e.g., `replaceWith="$$100"` -> `"$100"`), disagreeing with `replaceEach` on single-match inputs.
+   - **FV approach:** Z3 `QF_SLIA` literal first-occurrence substitution + agreement with `replaceEach`.
+5. **`Relude_Ordering.BoundedEnum.toEnum` never returns `None` (`src/Relude_Ordering.res:114-120`) [Upstream]:**
+   - `toEnum = i => Some(fromInt(i))` maps every `i < 0` to `Some(#less_than)` and `i > 0` to `Some(#greater_than)`, violating `BOUNDED_ENUM` partial bijection (`toEnum(i) == Some(x) <=> fromEnum(x) == i`).
+   - **FV approach:** Z3 `QF_LIA` bijection and cardinality proof.
+6. **`Relude_SequenceZipper.WithSequence.Traversable.traverse` visits `left` in reversed storage order (`src/Relude_SequenceZipper.res:253-257`) [Upstream]:**
+   - Inherited by `ListZipper` and `ArrayZipper`; breaks `Traversable`/`Foldable` consistency for any non-commutative `Applicative` (`List`, `Validation`, `Writer`, `State`, `Result`, `IO`).
+   - **FV approach:** Z3 `QF_SLIA` / sequence-order equivalence with `Foldable.foldMap` and focus-shift invariance.
+7. **`Relude_IO` remaining nested `Apply` AST-rewriting bugs (`src/Relude_IO.res:534-1268`) [Upstream, PR #1 follow-up]:**
+   - `catchError{Map,FlatMap}`, `flip{Map,FlatMap}`, `summonError{Map,FlatMap}`, `unsummonError{Apply,FlatMap}`, and `compose{Apply,Throw,SuspendIO,Async}` rewrite nested `Apply` into sequential `FlatMap`, breaking error precedence and destroying parallelism / skipping side effects.
+   - **FV approach:** Z3 ADT / `QF_LIA` AST-semantics equivalence model.
+
+### Tier 2 — Algebraic Law Violations & Numeric/Performance Bugs
+
+8. **`Relude_StateT.apply` (`src/Relude_StateT.res:78-96`) & `Relude_RWST.applyWithAppendLog` (`src/Relude_RWST.res:69-84`) [Upstream]:** Violate Applicative Interchange & Monad-Apply coherence by running both sides on initial `s` and discarding `_s1` (silently losing state mutations under `<*>`, `*>`, `map2`). *(Note: `__tests__/Relude_StateT_test.res` explicitly tests the broken behavior in `test("*> loses state")`.)*
+9. **`Relude_Free_Applicative.foldFree` (`src/Relude_Free_Applicative.res:106-110`) [Upstream]:** Violates Free Applicative Homomorphism (`foldFree(apply(u, v)) != A.apply(foldFree(u), foldFree(v))`), reversing accumulated errors/effects. *(Note: upstream test has a `// TODO` noting the reversal.)*
+10. **`Relude_Float.toPrecision` (`src/Relude_Float.res:241-245`) [Upstream]:** Overflows/underflows finite floats to `NaN`/`Infinity` (`decimals >= 309`, `<= -324`, or `1e307` with `decimals = 2`).
+11. **`Relude_Tree.foldLeft` (`src/Relude_Tree.res:241-252`) [Upstream]:** Post-order while `foldRight`/`toNonEmptyList`/`Traversable` are pre-order (`Tree.toList(t) != Tree.toArray(t)`). *(Note: upstream `foldLeft`/`Fold_Map` tests encode post-order.)*
+12. **`Relude_Ior.WithThats.Monad` (`src/Relude_Ior.res:252-257, 395-400`) [Upstream]:** Drops `That` warnings in `Both(a, _) => f(a)`, violating Monad Right Identity and Monad-Apply coherence. *(Note: upstream `Ior.bind` test encodes dropping `That`.)*
+13. **`Relude_Int.rangeAsList` / `rangeAsArray` (`src/Relude_Int.res:89-111`) & `Relude_Extensions_Enum` (`src/extensions/Relude_Extensions_Enum.res:1-87`) [Upstream]:** Non-tail-recursive stack overflow (~20k elements) and O(n²) `listAppend` (contradicting `BoundedEnum.inverseMap*`'s documented O(n) staging).
+
+### Tier 3 — Secondary / Design-Decision Candidates
+
+- **Strict parsing v12 regression:** `Int.fromString` (`src/Relude_Int.res:241`), `Float.fromString` (`src/Relude_Float.res:282`), `String.toInt`/`toFloat` (`src/Relude_String.res:757-784`) accept trailing junk (`"3z"`, `"3.14a"`; 5 `Skip.test`s).
+- **`Relude_AsyncData.bind` (`src/Relude_AsyncData.res:460-466`) / `Relude_AsyncResult.bind` (`src/Relude_AsyncResult.res:458-466`):** Violate Monad Right Identity on `Reloading(a)` (explicitly tested upstream).
+- **`Relude_TreeZipper.findUp` (`src/Relude_TreeZipper.res:682-712`):** Re-enters focus & descendants; O(h·N) redundant traversal on misses.
+- **`Relude_Decimal.multiply` / `divide` (`src/Relude_Decimal.res:157-179`):** Unimplemented stubs silently returning `lhs`; `normalize` / `tenToThePowerOfPositive` 32-bit int overflow (`src/Relude_Decimal.res:95-118`).
+- **`Relude_Set.subset` (`src/Relude_Set.res:137-142`):** Docstring says `s2 ⊆ s1`, implementation checks `s1 ⊆ s2` (untested).
 
 ---
 
 ## How to Resume in a New Session
 
 Start a new session with:
-> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then audit the codebase for any additional upstream or v12-port bugs.
+> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then implement and formally verify Candidate #1 (`Relude_IO.compose` uncurried staging bug) following the established 3-commit PR workflow in `PROGRESS.md`.
