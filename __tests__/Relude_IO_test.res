@@ -4224,6 +4224,94 @@ describe("IO debounce", () => {
     ))
   })
 
+  test("debounce immediate solo leading call recovers after intervalMs", () => {
+    Jest.useFakeTimers()
+    let executed = ref(list{})
+    let debounced = IO.debounce(~immediate=true, ~intervalMs=100, x =>
+      IO.suspend(() => {
+        executed := list{x, ...executed.contents}
+        x * 10
+      })
+    )
+
+    let r1 = ref(None)
+    let r2 = ref(None)
+
+    debounced(1)->IO.unsafeRunAsync(res => r1 := Some(res), _)
+    let r1Immediate = r1.contents
+    Jest.advanceTimersByTime(100)
+    debounced(2)->IO.unsafeRunAsync(res => r2 := Some(res), _)
+    let r2Immediate = r2.contents
+    Jest.advanceTimersByTime(100)
+    Jest.useRealTimers()
+
+    expect((r1Immediate, r2Immediate, executed.contents))->toEqual((
+      Some(Ok(Some(10))),
+      Some(Ok(Some(20))),
+      list{2, 1},
+    ))
+  })
+
+  test("debounce immediate handles burst within intervalMs and post-burst leading call", () => {
+    Jest.useFakeTimers()
+    let executed = ref(list{})
+    let debounced = IO.debounce(~immediate=true, ~intervalMs=100, x =>
+      IO.suspend(() => {
+        executed := list{x, ...executed.contents}
+        x * 10
+      })
+    )
+
+    let r1 = ref(None)
+    let r2 = ref(None)
+    let r3 = ref(None)
+    let r4 = ref(None)
+    let r5 = ref(None)
+
+    // Leading call fires immediately
+    debounced(1)->IO.unsafeRunAsync(res => r1 := Some(res), _)
+    let r1Immediate = r1.contents
+    // Burst within intervalMs (delayed, not immediate)
+    Jest.advanceTimersByTime(30)
+    debounced(2)->IO.unsafeRunAsync(res => r2 := Some(res), _)
+    let r2Immediate = r2.contents
+    Jest.advanceTimersByTime(30)
+    debounced(3)->IO.unsafeRunAsync(res => r3 := Some(res), _)
+    let r3Immediate = r3.contents
+    // Drain burst timers: call 1 cooldown no-op, call 2 Ok(None), call 3 Ok(Some(30))
+    Jest.advanceTimersByTime(100)
+
+    // Post-burst leading call fires immediately
+    debounced(4)->IO.unsafeRunAsync(res => r4 := Some(res), _)
+    let r4Immediate = r4.contents
+    // After cooldown expires, next leading call fires immediately
+    Jest.advanceTimersByTime(100)
+    debounced(5)->IO.unsafeRunAsync(res => r5 := Some(res), _)
+    let r5Immediate = r5.contents
+    Jest.advanceTimersByTime(100)
+    Jest.useRealTimers()
+
+    expect((
+      r1Immediate,
+      r2Immediate,
+      r3Immediate,
+      r2.contents,
+      r3.contents,
+      r4Immediate,
+      r5Immediate,
+      executed.contents,
+    ))->toEqual((
+      Some(Ok(Some(10))),
+      None,
+      None,
+      Some(Ok(None)),
+      Some(Ok(Some(30))),
+      Some(Ok(Some(40))),
+      Some(Ok(Some(50))),
+      list{5, 4, 3, 1},
+    ))
+  })
+
   // TODO: need to use fake timers
   Skip.testAsync("debounce", onDone => {
     // This will test that when a debounced IO is called, it will only let the most recent one go through

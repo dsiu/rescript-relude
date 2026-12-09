@@ -162,3 +162,18 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** Intentional user-approved v12 uncurried signature change from flat `(..., io, a) => t<option<'a>, 'e>` to staged `(..., io) => 'r => t<option<'a>, 'e>` (restoring upstream curried partial-application semantics).
 - **Formal verification:** `node verification/io-debounce-throttle-staging/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-io-debounce-throttle-staging/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_IO_test.res` (`debounce cancels prior rapid calls and isolates independent handles`, `throttle suppresses calls within intervalMs and isolates independent handles`).
+
+---
+
+### 9. `Relude_IO.debounce(~immediate=true)`: Run leading-edge cooldown timer to prevent permanent lock-up (upstream bug fix)
+
+- **PR / Commits:** `fix/io-debounce-immediate` (`c18372b`, PR 3 of 3 in the `Relude_IO.debounce`/`throttle` stack)
+- **Affected function:**
+  - `Relude_IO.debounce` ([src/Relude_IO.res](src/Relude_IO.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_IO.re:1530-1548`):**
+  - On a leading call (`immediate = true`, `currentlyDebouncedIO.contents == None`), `startDebouncedIO()` mutated `currentlyDebouncedIO := Some(debouncedIO)` and returned a lazy `delay(intervalMs)` IO intended to reset `currentlyDebouncedIO := None` when run. However, `immediatelyRanIO->Relude_Option_Base.getOrElse(debouncedIO, _)` returned `immediatelyRanIO` and discarded `debouncedIO` without ever running its cooldown timer. If no second call arrived within `intervalMs`, `currentlyDebouncedIO` remained permanently stuck at `Some(...)`, so any later call after `intervalMs` was delayed instead of firing immediately.
+- **New behavior in this port:**
+  - Uses an exhaustive `switch (immediate, currentlyDebouncedIO.contents)`: on `(true, None)`, explicitly runs the cooldown timer via `startDebouncedIO()->unsafeRunAsync(ignore, _)` and returns `suspendIO(() => a->io->map(Relude_Option_Instances.pure, _))`. After `intervalMs` with no intervening calls, the cooldown timer resets `currentlyDebouncedIO := None` so the next call fires immediately; if trailing calls arrive during `intervalMs`, physical identity (`===`) ensures the leading cooldown expiry is a no-op and only the latest trailing call runs and resets the ref. `~immediate=false` behavior is unchanged.
+- **Public signature impact:** None. Exported names and types are unchanged.
+- **Formal verification:** `node verification/io-debounce-immediate/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node including 120-trace exhaustive recovery check; skill `.claude/skills/verify-io-debounce-immediate/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_IO_test.res` (`debounce immediate solo leading call recovers after intervalMs`, `debounce immediate handles burst within intervalMs and post-burst leading call`).
