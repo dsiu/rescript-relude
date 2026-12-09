@@ -93,7 +93,7 @@ let top: float = Float.Constants.maxValue
 [Float.bottom] is the minimum float value. Note that when using Melange, this
 value is hard-coded and is not necessarily equal to [Number.MIN_VALUE] in JS.
 ")
-let bottom: float = Float.Constants.minValue
+let bottom: float = -.Float.Constants.maxValue
 
 @ocaml.doc("
 [Float.isNaN] determines whether the provided floating point number is [nan].
@@ -195,8 +195,8 @@ probably won't be exactly equal to the fractional part of the original number.
 ]}
 ")
 let fractionalPart = v => {
-  let whole = fromInt(toInt(v))
-  abs(v >= 0.0 ? v -. whole : v +. abs(whole))
+  let absV = abs(v)
+  absV -. Math.floor(absV)
 }
 
 @ocaml.doc("
@@ -222,7 +222,7 @@ let ceilAsInt = v => toInt(ceil(v))
 @ocaml.doc("
 [Float.round] rounds a floating point number to the nearest whole number.
 ")
-let round = v => fractionalPart(v) >= 0.5 ? ceil(v) : floor(v)
+let round = Math.round
 
 @ocaml.doc("
 [Float.roundAsInt] rounds a floating point number to the nearest integer.
