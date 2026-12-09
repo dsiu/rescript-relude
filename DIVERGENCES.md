@@ -192,3 +192,19 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None (`'a. option<'a> => 'a`). Exported names and types are unchanged.
 - **Formal verification:** `node verification/option-get-or-throw/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-option-get-or-throw/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_Option_test.res` (`getOrThrow extracts value when option is Some`, `getOrThrow unboxes nested option`, `getOrThrow throws when option is None`).
+
+---
+
+### 11. `Relude_NonEmpty.WithSequence.mkString` (and `showBy` / `show`): Omit trailing delimiter for empty tail (upstream bug fix)
+
+- **PR / Commits:** `fix/nonempty-mkstring` (`ed2268a`)
+- **Affected functions:**
+  - `Relude_NonEmpty.WithSequence.mkString` ([src/Relude_NonEmpty.res](src/Relude_NonEmpty.res), inherited by `Relude_NonEmpty.List` and `Relude_NonEmpty.Array`)
+  - `Relude_NonEmpty.WithSequence.showBy` / `show` / `Show.show` (delegates to `mkString`)
+- **Upstream & initial port behavior (verified against `relude/src/Relude_NonEmpty.re:231-235`):**
+  - `mkString` unconditionally computed `y ++ delim ++ TailSequence.mkString(delim, ys)` even when `ys` was empty, producing a trailing delimiter on singleton `NonEmpty` values (e.g., `NonEmpty.List.mkString(",", NonEmpty.List.one("a"))` returned `"a,"` and `showBy`/`show` returned `"[!a, !]"`).
+- **New behavior in this port:**
+  - Dispatches exhaustively on `switch TailSequence.isEmpty(ys)`: returns `y` when `ys` is empty, and `y ++ delim ++ TailSequence.mkString(delim, ys)` when `ys` is non-empty. Checking `TailSequence.isEmpty(ys)` (rather than `tailStr == ""`) ensures `mkString(",", one("a")) == "a"` and `showBy(Int.toString, one(1)) == "[!1!]"` while preserving delimiters for non-empty tails containing empty strings (`mkString(",", make("a", list{""})) == "a,"` and `mkString(",", make("", list{""})) == ","`).
+- **Public signature impact:** None. Exported names and types are unchanged.
+- **Formal verification:** `node verification/nonempty-mkstring/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node including 1,344-case join equivalence matrix; skill `.claude/skills/verify-nonempty-mkstring/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_NonEmpty_test.res` (`mkString` and `show and showBy singleton` for both `NonEmpty.List` and `NonEmpty.Array`).

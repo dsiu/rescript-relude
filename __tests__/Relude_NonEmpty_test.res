@@ -130,9 +130,34 @@ describe("NonEmpty.List", () => {
     expect(NonEmpty.List.eq(module(Relude_Int.Eq), ne1, ne2))->toEqual(false)
   })
 
+  testAll(
+    "mkString",
+    list{
+      (",", NonEmpty.List.one("a"), "a"),
+      (",", NonEmpty.List.one(""), ""),
+      ("", NonEmpty.List.one("a"), "a"),
+      (",", NonEmpty.List.make("a", list{""}), "a,"),
+      (",", NonEmpty.List.make("", list{""}), ","),
+      (",", NonEmpty.List.make("a", list{"b", "c"}), "a,b,c"),
+      ("", NonEmpty.List.make("a", list{"b", "c"}), "abc"),
+    },
+    ((delim, input, expected)) => expect(NonEmpty.List.mkString(delim, input))->toEqual(expected),
+  )
+
   test("show", () => {
     let ne = NonEmpty.List.make(1, list{2, 3})
     expect(NonEmpty.List.show(module(Relude_Int.Show), ne))->toEqual("[!1, 2, 3!]")
+  })
+
+  test("show and showBy singleton", () => {
+    module ShowInt = NonEmpty.List.Show(Relude_Int.Show)
+    expect((
+      NonEmpty.List.show(module(Relude_Int.Show), NonEmpty.List.one(1)),
+      NonEmpty.List.showBy(Int.toString, NonEmpty.List.one(1)),
+      ShowInt.show(NonEmpty.List.one(1)),
+      NonEmpty.List.showBy(x => x, NonEmpty.List.one("")),
+      NonEmpty.List.showBy(x => x, NonEmpty.List.make("", list{""})),
+    ))->toEqual(("[!1!]", "[!1!]", "[!1!]", "[!!]", "[!, !]"))
   })
 
   module NonEmptyListWithOption = NonEmpty.List.WithApplicative(Relude_Option.Applicative)
@@ -219,9 +244,34 @@ describe("NonEmpty.Array", () => {
     ->toEqual(NonEmpty.Array.make(1, [2]))
   )
 
+  testAll(
+    "mkString",
+    list{
+      (",", NonEmpty.Array.one("a"), "a"),
+      (",", NonEmpty.Array.one(""), ""),
+      ("", NonEmpty.Array.one("a"), "a"),
+      (",", NonEmpty.Array.make("a", [""]), "a,"),
+      (",", NonEmpty.Array.make("", [""]), ","),
+      (",", NonEmpty.Array.make("a", ["b", "c"]), "a,b,c"),
+      ("", NonEmpty.Array.make("a", ["b", "c"]), "abc"),
+    },
+    ((delim, input, expected)) => expect(NonEmpty.Array.mkString(delim, input))->toEqual(expected),
+  )
+
   test("show", () => {
     let ne = NonEmpty.Array.make(1, [2, 3])
     expect(NonEmpty.Array.show(module(Relude_Int.Show), ne))->toEqual("[!1, 2, 3!]")
+  })
+
+  test("show and showBy singleton", () => {
+    module ShowInt = NonEmpty.Array.Show(Relude_Int.Show)
+    expect((
+      NonEmpty.Array.show(module(Relude_Int.Show), NonEmpty.Array.one(1)),
+      NonEmpty.Array.showBy(Int.toString, NonEmpty.Array.one(1)),
+      ShowInt.show(NonEmpty.Array.one(1)),
+      NonEmpty.Array.showBy(x => x, NonEmpty.Array.one("")),
+      NonEmpty.Array.showBy(x => x, NonEmpty.Array.make("", [""])),
+    ))->toEqual(("[!1!]", "[!1!]", "[!1!]", "[!!]", "[!, !]"))
   })
 
   module NonEmptyArrayWithOption = NonEmpty.Array.WithApplicative(Relude_Option.Applicative)
