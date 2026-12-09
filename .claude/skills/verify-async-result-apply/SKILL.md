@@ -19,7 +19,7 @@ description: "Formally verify Relude_AsyncResult.apply (src/Relude_AsyncResult.r
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `6ad545b` (pre-fix baseline on `rescript-v12`)
+- **Sync commit:** `240f0a1` (`fix(async-result): return Loading for (Loading, Complete/Reloading Ok) in apply`)
 - **Covered source file and function:**
   - `src/Relude_AsyncResult.res` (compiled to `src/Relude_AsyncResult.res.mjs`):
     - `apply` (`src/Relude_AsyncResult.res:407-448`, compiled to `src/Relude_AsyncResult.res.mjs:304-405`)
@@ -32,7 +32,7 @@ description: "Formally verify Relude_AsyncResult.apply (src/Relude_AsyncResult.r
 Run:
 
 ```bash
-git diff 6ad545b -- src/Relude_AsyncResult.res
+git diff 240f0a1 -- src/Relude_AsyncResult.res
 ```
 
 If the diff touches `apply`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -51,10 +51,20 @@ Requirements: `z3` and `node`. Runtime is under 2 seconds.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Baseline at sync commit `6ad545b` (pre-fix: 2 PASS, 9 FAIL)
+### Baseline at sync commit `240f0a1` (11 PASS, 0 FAIL)
 
-- **Expected PASS (2):** `z3:error_precedence`, `z3:applicative_identity`.
-- **Expected FAIL (9):** `code_to_model_sync`, `z3:async_data_homomorphism`, `z3:state_lattice_and_symmetry`, `z3:applicative_interchange`, `z3:applicative_composition`, `real_exhaustive_36_matrix`, `real_async_data_homomorphism`, `real_error_free_symmetry`, `real_applicative_laws`.
+**All 11 checks pass (11 PASS, 0 FAIL):**
+1. `code_to_model_sync` — confirms `src/Relude_AsyncResult.{res,res.mjs}` `apply` returns `Loading` for `(Loading, Reloading(Ok(_)))` and `(Loading, Complete(Ok(_)))`.
+2. `z3:error_precedence` (`unsat`) — proved over all 36 pairs with symbolic payloads: left error always wins, right error propagates when left is non-error.
+3. `z3:async_data_homomorphism` (`unsat`) — proved over all 16 error-free pairs: `forgetOk(AsyncResult.apply(ff, fa)) == AsyncData.apply(forgetOk(ff), forgetOk(fa))`.
+4. `z3:state_lattice_and_symmetry` (`unsat`) — proved over all 16 error-free pairs: meet in `Loading < Init < Reloading(Ok) < Complete(Ok)` and symmetric constructor tags.
+5. `z3:applicative_identity` (`unsat`) — proved over all 6 states with symbolic payloads: `apply(pure(id), v) == v`.
+6. `z3:applicative_interchange` (`unsat`) — proved over all 6 states with symbolic payloads: `apply(u, pure(y)) == apply(pure(f => f(y)), u)`.
+7. `z3:applicative_composition` (`unsat`) — proved over all 216 triples with symbolic payloads: `apply(apply(apply(pure(compose), u), v), w) == apply(u, apply(v, w))`.
+8. `real_exhaustive_36_matrix` — all 36/36 `(ff, fa)` combinations match the 6×6 specification.
+9. `real_async_data_homomorphism` — all 16/16 error-free pairs satisfy `forgetOk(AsyncResult.apply) == AsyncData.apply(forgetOk)`.
+10. `real_error_free_symmetry` — all 16/16 error-free pairs have symmetric result state tags.
+11. `real_applicative_laws` — Identity (6/6), Interchange (6/6), and Composition (216/216) all hold at runtime.
 
 ### Telling a Real Bug from a Modeling Error
 

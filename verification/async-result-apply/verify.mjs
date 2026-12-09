@@ -2,7 +2,7 @@
 /**
  * Formal verification suite for Relude_AsyncResult.apply (6x6 state matrix).
  *
- * Sync commit: 6ad545b (pre-fix baseline on rescript-v12)
+ * Sync commit: 240f0a1 (fix(async-result): return Loading for (Loading, Complete/Reloading Ok) in apply)
  * Covers:
  *   - src/Relude_AsyncResult.res:407-448 (compiled to src/Relude_AsyncResult.res.mjs:304-405)
  *   - src/Relude_AsyncData.res:417-438 (reference homomorphism)

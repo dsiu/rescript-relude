@@ -1,6 +1,6 @@
 ; Formal Z3 SMT-LIB2 model for Relude_AsyncResult.apply (6x6 state matrix)
 ;
-; Sync commit: 6ad545b (pre-fix baseline on rescript-v12)
+; Sync commit: 240f0a1 (fix(async-result): return Loading for (Loading, Complete/Reloading Ok) in apply)
 ; Covers:
 ;   - src/Relude_AsyncResult.res:407-448 (apply)
 ;   - src/Relude_AsyncData.res:417-438 (apply, reference homomorphism)
@@ -40,7 +40,7 @@
 ;   false => pre-fix code: (Loading, Reloading(Ok(_))) => Init, (Loading, Complete(Ok(_))) => Init
 ;   true  => fixed code:   (Loading, Reloading(Ok(_))) => Loading, (Loading, Complete(Ok(_))) => Loading
 ; ---------------------------------------------------------------------------
-(define-fun impl_loading_ok_returns_loading () Bool false)
+(define-fun impl_loading_ok_returns_loading () Bool true)
 
 ; ---------------------------------------------------------------------------
 ; Exact 36-case model of Relude_AsyncResult.apply (src/Relude_AsyncResult.res:407-448)

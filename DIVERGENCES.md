@@ -177,3 +177,18 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names and types are unchanged.
 - **Formal verification:** `node verification/io-debounce-immediate/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node including 120-trace exhaustive recovery check; skill `.claude/skills/verify-io-debounce-immediate/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_IO_test.res` (`debounce immediate solo leading call recovers after intervalMs`, `debounce immediate handles burst within intervalMs and post-burst leading call`).
+
+---
+
+### 10. `Relude_AsyncResult.apply`: Return `Loading` for `(Loading, Reloading(Ok(_)))` and `(Loading, Complete(Ok(_)))` (upstream bug fix)
+
+- **PR / Commits:** `fix/async-result-apply` (`240f0a1`)
+- **Affected function:**
+  - `Relude_AsyncResult.apply` ([src/Relude_AsyncResult.res](src/Relude_AsyncResult.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_AsyncResult.re:412, 414`):**
+  - Due to a copy-paste error from the `Init` cases, `(Loading, Reloading(Ok(_)))` and `(Loading, Complete(Ok(_)))` returned `Init` instead of `Loading`, breaking symmetry with `(Reloading(Ok(_)), Loading) => Loading` and `(Complete(Ok(_)), Loading) => Loading`, breaking homomorphism with `Relude_AsyncData.apply`, and violating the Applicative Interchange and Composition laws.
+- **New behavior in this port:**
+  - `(Loading, Reloading(Ok(_)))` and `(Loading, Complete(Ok(_)))` return `Loading`. All 36 pairs now satisfy left-biased error precedence, `AsyncData.apply` homomorphism on error-free states, meet-semilattice symmetry (`Loading < Init < Reloading(Ok) < Complete(Ok)`), and all Applicative laws (Identity, Interchange, Composition).
+- **Public signature impact:** None. Exported names and types (`let apply: 'a 'b 'e. (t<'a => 'b, 'e>, t<'a, 'e>) => t<'b, 'e>`) are unchanged.
+- **Formal verification:** `node verification/async-result-apply/verify.mjs` (11/11 checks, Z3 algebraic-datatype proofs over all 36 pairs / 216 triples + Node runtime suite; skill `.claude/skills/verify-async-result-apply/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_AsyncResult_test.res` (updated `apply Loading & Reloading Ok = Loading` and `apply Loading & Complete Ok = Loading`, plus `apply Loading symmetry and Applicative Interchange/Composition regressions`).
