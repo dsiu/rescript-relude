@@ -15,11 +15,11 @@ description: "Formally verify Relude_IO.debounce and Relude_IO.throttle (src/Rel
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `af57a77` (pre-fix baseline on `fix/io-debounce-physical-equality`)
+- **Sync commit:** `2d8678e` (`fix(io): stage Relude_IO.debounce and throttle to preserve ref state across calls`)
 - **Covered source file and functions:**
   - `src/Relude_IO.res` (compiled to `src/Relude_IO.res.mjs`):
-    - `debounce` (`src/Relude_IO.res:1330-1372`, compiled to `src/Relude_IO.res.mjs:1905-1960`)
-    - `throttle` (`src/Relude_IO.res:1390-1409`, compiled to `src/Relude_IO.res.mjs:1962-1986`)
+    - `debounce` (`src/Relude_IO.res:1330-1369`, compiled to `src/Relude_IO.res.mjs:1905-1962`)
+    - `throttle` (`src/Relude_IO.res:1387-1404`, compiled to `src/Relude_IO.res.mjs:1964-1990`)
 - **Verification artifacts:**
   - `verification/io-debounce-throttle-staging/debounce_throttle_staging.smt2` — Z3 SMT-LIB2 (`QF_LIA`) model comparing per-call fresh `ref` allocation vs per-handle persistent `ref` allocation for `debounce` and `throttle`
   - `verification/io-debounce-throttle-staging/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, Z3 model checks, and mocked-clock runtime checks against compiled `src/Relude_IO.res.mjs`)
@@ -29,7 +29,7 @@ description: "Formally verify Relude_IO.debounce and Relude_IO.throttle (src/Rel
 Run:
 
 ```bash
-git diff af57a77 -- src/Relude_IO.res
+git diff 2d8678e -- src/Relude_IO.res
 ```
 
 If the diff touches `debounce` or `throttle`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -48,16 +48,19 @@ Requirements: `z3` and `node`. Runtime is under 2 seconds.
 
 The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any check fails.
 
-### Pre-fix baseline at `af57a77` (3 PASS, 7 FAIL — expected red baseline)
+### Baseline at sync commit `2d8678e` (10 PASS, 0 FAIL)
 
-Failing checks on pre-fix code:
-- `code_to_model_sync` — `debounce` and `throttle` have flat uncurried signatures and immediately invoke `f(a)` / `f(r)`.
-- `z3:debounce_cancels_superseded_calls` (`sat`) — per-call fresh `ref` lets all 3 rapid calls run.
-- `z3:throttle_suppresses_within_interval` (`sat`) — per-call fresh `ref(false)` lets calls 2 & 3 run within `intervalMs`.
-- `z3:throttle_allows_after_interval` (`sat`) — call 2 is not suppressed within `intervalMs`.
-- `real_debounce_burst_and_post_expiry` — `IO.debounce(false, 100, io)` returns an IO value instead of a function.
-- `real_throttle_window_and_post_expiry` — `IO.throttle(100, io)` returns an IO value instead of a function.
-- `real_independent_handles_isolation` — `IO.debounce` / `IO.throttle` do not return functions.
+**All 10 checks pass (10 PASS, 0 FAIL):**
+1. `code_to_model_sync` — confirms `src/Relude_IO.{res,res.mjs}` `debounce` (3-arg) and `throttle` (2-arg) return closures with per-handle refs.
+2. `z3:debounce_cancels_superseded_calls` (`unsat`) — proved for all distinct tokens `t1, t2, t3`: calls 1 & 2 are cancelled and only call 3 runs.
+3. `z3:debounce_runs_after_expiry` (`unsat`) — proved for all symbolic tokens: subsequent call after expiry runs normally.
+4. `z3:debounce_handle_isolation` (`unsat`) — proved for all symbolic tokens: independent debounce handles do not cancel each other.
+5. `z3:throttle_suppresses_within_interval` (`unsat`) — proved for all `intervalMs > 0` and `tau1 <= tau2 <= tau3 < tau1 + intervalMs`: calls 2 & 3 suppressed.
+6. `z3:throttle_allows_after_interval` (`unsat`) — proved for all `intervalMs > 0`: suppressed within interval and allowed again at `tau4 >= tau1 + intervalMs`.
+7. `z3:throttle_handle_isolation` (`unsat`) — proved for all `intervalMs > 0`: throttling handle `h1` does not suppress handle `h2`.
+8. `real_debounce_burst_and_post_expiry` — rapid burst of 3 calls cancelled first 2 (`Ok(None)`), ran only 3rd (`Ok(Some(30))`), and post-expiry 4th call ran (`Ok(Some(40))`).
+9. `real_throttle_window_and_post_expiry` — 1st call ran (`Ok(Some(10))`), 2nd & 3rd within 100ms suppressed (`Ok(None)`), 4th after 100ms ran (`Ok(Some(40))`).
+10. `real_independent_handles_isolation` — independent debounce and throttle handles maintain isolated ref state.
 
 ### Telling a Real Bug from a Modeling Error
 

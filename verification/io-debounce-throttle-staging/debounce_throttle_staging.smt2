@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_IO.debounce and Relude_IO.throttle staging
 ; Source:
-;   - src/Relude_IO.res:1330-1409 (sync commit af57a77, pre-fix baseline)
-;     Compiled JS: src/Relude_IO.res.mjs:1905-1986
+;   - src/Relude_IO.res:1330-1404 (sync commit 2d8678e)
+;     Compiled JS: src/Relude_IO.res.mjs:1905-1990
 ;
 ; Run with: z3 -smt2 verification/io-debounce-throttle-staging/debounce_throttle_staging.smt2
 ;
@@ -38,17 +38,16 @@
 (set-logic QF_LIA)
 
 ; ============================================================================
-; Current Implementation Under Verification (src/Relude_IO.res:1330-1409)
+; Current Implementation Under Verification (src/Relude_IO.res:1330-1404)
 ; ============================================================================
-; Pre-fix baseline (commit af57a77):
-;   debounce: (~immediate=?, ~intervalMs=?, 'r => t<'a, 'e>, 'r) => t<option<'a>, 'e>
-;   throttle: (~intervalMs=?, 'r => t<'a, 'e>, 'r) => t<option<'a>, 'e>
-; Flat uncurried functions allocate a fresh ref on every call (`false`).
-; Post-fix staged functions return `'r => t<option<'a>, 'e>` and persist the
-; ref per handle (`true`).
+; Fixed implementation (commit 2d8678e):
+;   debounce: (~immediate=?, ~intervalMs=?, 'r => t<'a, 'e>) => 'r => t<option<'a>, 'e>
+;   throttle: (~intervalMs=?, 'r => t<'a, 'e>) => 'r => t<option<'a>, 'e>
+; Staged closure-returning functions allocate `currentlyDebouncedIO` /
+; `currentlyThrottled` once per handle (`true`).
 
 (define-fun impl_persists_ref_per_handle () Bool
-  false)
+  true)
 
 ; ============================================================================
 ; Debounce State Model (non-immediate)
