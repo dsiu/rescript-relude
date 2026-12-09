@@ -507,25 +507,48 @@ compose specialization for a left-hand-side Pure('a => 'b)
 ")
 and composePure: 'a 'b 'c 'e. ('a => 'b, t<'b => 'c, 'e>) => t<'a => 'c, 'e> = (aToB, ioBToC) =>
   switch ioBToC {
-  | Pure(bToC) => Pure(\">>"(aToB, bToC, ...))
+  | Pure(bToC) => Pure(x => bToC(aToB(x)))
   | Throw(_) as t => t
-  | Suspend(getBToC) => Suspend(() => \">>"(aToB, getBToC(), ...))
-  | SuspendIO(getIOBToC) => SuspendIO(() => getIOBToC()->map(bToC => \">>"(aToB, bToC, ...), _))
+  | Suspend(getBToC) =>
+    Suspend(
+      () => {
+        let bToC = getBToC()
+        x => bToC(aToB(x))
+      },
+    )
+  | SuspendIO(getIOBToC) => SuspendIO(() => getIOBToC()->map(bToC => x => bToC(aToB(x)), _))
   | Async(onDoneBToC) =>
     Async(
       onDone =>
         onDoneBToC(x =>
           switch x {
           | Error(_) as resultE => onDone(resultE)
-          | Ok(bToC) => onDone(Ok(\">>"(aToB, bToC, ...)))
+          | Ok(bToC) => onDone(Ok(x => bToC(aToB(x))))
           }
         ),
     )
-  | Map(r0ToBToC, ioR0) => ioR0->map(r0 => \">>"(aToB, r0ToBToC(r0), ...), _)
+  | Map(r0ToBToC, ioR0) =>
+    ioR0->map(
+      r0 => {
+        let bToC = r0ToBToC(r0)
+        x => bToC(aToB(x))
+      },
+      _,
+    )
   | Apply(ioR0ToBToC, ioR0) =>
-    ioR0->apply(ioR0ToBToC->map(r0ToBToC => r0 => \">>"(aToB, r0ToBToC(r0), ...), _), _)
+    ioR0->apply(
+      ioR0ToBToC->map(
+        r0ToBToC =>
+          r0 => {
+            let bToC = r0ToBToC(r0)
+            x => bToC(aToB(x))
+          },
+        _,
+      ),
+      _,
+    )
   | FlatMap(r0ToIOBToC, ioR0) =>
-    ioR0->flatMap(r0 => r0ToIOBToC(r0)->map(bToC => \">>"(aToB, bToC, ...), _), _)
+    ioR0->flatMap(r0 => r0ToIOBToC(r0)->map(bToC => x => bToC(aToB(x)), _), _)
   }
 
 @ocaml.doc("
@@ -551,30 +574,80 @@ and composeSuspend: 'a 'b 'c 'e. (unit => 'a => 'b, t<'b => 'c, 'e>) => t<'a => 
   ioBToC,
 ) =>
   switch ioBToC {
-  | Pure(bToC) => Suspend(() => \">>"(x => getAToB()(x), bToC, ...))
+  | Pure(bToC) =>
+    Suspend(
+      () => {
+        let aToB = getAToB()
+        x => bToC(aToB(x))
+      },
+    )
   | Throw(_) as t => t
-  | Suspend(getBToC) => Suspend(() => \">>"(x => getAToB()(x), getBToC(), ...))
+  | Suspend(getBToC) =>
+    Suspend(
+      () => {
+        let aToB = getAToB()
+        let bToC = getBToC()
+        x => bToC(aToB(x))
+      },
+    )
   | SuspendIO(getIOBToC) =>
-    SuspendIO(() => getIOBToC()->map(bToC => \">>"(x => getAToB()(x), bToC, ...), _))
+    SuspendIO(
+      () =>
+        getIOBToC()->map(
+          bToC => {
+            let aToB = getAToB()
+            x => bToC(aToB(x))
+          },
+          _,
+        ),
+    )
   | Async(onDoneBToC) =>
     Async(
       onDone =>
         onDoneBToC(x =>
           switch x {
           | Error(_) as resultE => onDone(resultE)
-          | Ok(bToC) => onDone(Ok(\">>"(x => getAToB()(x), bToC, ...)))
+          | Ok(bToC) =>
+            let aToB = getAToB()
+            onDone(Ok(x => bToC(aToB(x))))
           }
         ),
     )
-  | Map(r0ToBToC, ioR0) => ioR0->map(r0 => \">>"(x => getAToB()(x), r0ToBToC(r0), ...), _)
+  | Map(r0ToBToC, ioR0) =>
+    ioR0->map(
+      r0 => {
+        let aToB = getAToB()
+        let bToC = r0ToBToC(r0)
+        x => bToC(aToB(x))
+      },
+      _,
+    )
   | Apply(ioR0ToBToC, ioR0) =>
     ioR0->apply(
-      ioR0ToBToC->map(r0ToBToC => r0 => \">>"(x => getAToB()(x), r0ToBToC(r0), ...), _),
+      ioR0ToBToC->map(
+        r0ToBToC =>
+          r0 => {
+            let aToB = getAToB()
+            let bToC = r0ToBToC(r0)
+            x => bToC(aToB(x))
+          },
+        _,
+      ),
       _,
     )
 
   | FlatMap(r0ToIOBToC, ioR0) =>
-    ioR0->flatMap(r0 => r0ToIOBToC(r0)->map(bToC => \">>"(x => getAToB()(x), bToC, ...), _), _)
+    ioR0->flatMap(
+      r0 =>
+        r0ToIOBToC(r0)->map(
+          bToC => {
+            let aToB = getAToB()
+            x => bToC(aToB(x))
+          },
+          _,
+        ),
+      _,
+    )
   }
 
 @ocaml.doc("
@@ -585,12 +658,22 @@ and composeSuspendIO: 'a 'b 'c 'e. (unit => t<'a => 'b, 'e>, t<'b => 'c, 'e>) =>
   ioBToC,
 ) =>
   switch ioBToC {
-  | Pure(bToC) => SuspendIO(() => getIOAToB()->map(aToB => \">>"(aToB, bToC, ...), _))
+  | Pure(bToC) => SuspendIO(() => getIOAToB()->map(aToB => x => bToC(aToB(x)), _))
   | Throw(_) as t => SuspendIO(() => getIOAToB()->flatMap(_ => t, _))
-  | Suspend(getBToC) => SuspendIO(() => getIOAToB()->map(aToB => \">>"(aToB, getBToC(), ...), _))
+  | Suspend(getBToC) =>
+    SuspendIO(
+      () =>
+        getIOAToB()->map(
+          aToB => {
+            let bToC = getBToC()
+            x => bToC(aToB(x))
+          },
+          _,
+        ),
+    )
   | SuspendIO(getIOBToC) =>
     SuspendIO(
-      () => getIOAToB()->flatMap(aToB => getIOBToC()->map(bToC => \">>"(aToB, bToC, ...), _), _),
+      () => getIOAToB()->flatMap(aToB => getIOBToC()->map(bToC => x => bToC(aToB(x)), _), _),
     )
   | Async(onDoneBToC) => Async(onDone => getIOAToB()->unsafeRunAsync(x =>
           switch x {
@@ -599,20 +682,31 @@ and composeSuspendIO: 'a 'b 'c 'e. (unit => t<'a => 'b, 'e>, t<'b => 'c, 'e>) =>
             onDoneBToC(x =>
               switch x {
               | Error(_) as resultE => onDone(resultE)
-              | Ok(bToC) => onDone(Ok(\">>"(aToB, bToC, ...)))
+              | Ok(bToC) => onDone(Ok(x => bToC(aToB(x))))
               }
             )
           }
         , _))
   | Map(r0ToBToC, ioR0) =>
     SuspendIO(
-      () => getIOAToB()->flatMap(aToB => ioR0->map(r0 => \">>"(aToB, r0ToBToC(r0), ...), _), _),
+      () =>
+        getIOAToB()->flatMap(
+          aToB =>
+            ioR0->map(
+              r0 => {
+                let bToC = r0ToBToC(r0)
+                x => bToC(aToB(x))
+              },
+              _,
+            ),
+          _,
+        ),
     )
   | Apply(ioR0ToBToC, ioR0) =>
     SuspendIO(
       () =>
         getIOAToB()->flatMap(
-          aToB => Apply(ioR0ToBToC, ioR0)->map(bToC => \">>"(aToB, bToC, ...), _),
+          aToB => Apply(ioR0ToBToC, ioR0)->map(bToC => x => bToC(aToB(x)), _),
           _,
         ),
     )
@@ -620,7 +714,7 @@ and composeSuspendIO: 'a 'b 'c 'e. (unit => t<'a => 'b, 'e>, t<'b => 'c, 'e>) =>
     SuspendIO(
       () =>
         getIOAToB()->flatMap(
-          aToB => ioR0->flatMap(r0 => r0ToIOBToC(r0)->map(bToC => \">>"(aToB, bToC, ...), _), _),
+          aToB => ioR0->flatMap(r0 => r0ToIOBToC(r0)->map(bToC => x => bToC(aToB(x)), _), _),
           _,
         ),
     )
@@ -640,7 +734,7 @@ and composeAsync: 'a 'b 'c 'e. (
         onDoneAToB(x =>
           switch x {
           | Error(_) as resultE => onDone(resultE)
-          | Ok(aToB) => onDone(Ok(\">>"(aToB, bToC, ...)))
+          | Ok(aToB) => onDone(Ok(x => bToC(aToB(x))))
           }
         ),
     )
@@ -660,7 +754,9 @@ and composeAsync: 'a 'b 'c 'e. (
         onDoneAToB(x =>
           switch x {
           | Error(_) as resultE => onDone(resultE)
-          | Ok(aToB) => onDone(Ok(\">>"(aToB, getBToC(), ...)))
+          | Ok(aToB) =>
+            let bToC = getBToC()
+            onDone(Ok(x => bToC(aToB(x))))
           }
         ),
     )
@@ -673,7 +769,7 @@ and composeAsync: 'a 'b 'c 'e. (
           | Ok(aToB) => getIOBToC()->unsafeRunAsync(x =>
               switch x {
               | Error(_) as resultE => onDone(resultE)
-              | Ok(bToC) => onDone(Ok(\">>"(aToB, bToC, ...)))
+              | Ok(bToC) => onDone(Ok(x => bToC(aToB(x))))
               }
             , _)
           }
@@ -689,7 +785,7 @@ and composeAsync: 'a 'b 'c 'e. (
             onDoneBToC(x =>
               switch x {
               | Error(_) as resultE => onDone(resultE)
-              | Ok(bToC) => onDone(Ok(\">>"(aToB, bToC, ...)))
+              | Ok(bToC) => onDone(Ok(x => bToC(aToB(x))))
               }
             )
           }
@@ -702,7 +798,17 @@ and composeAsync: 'a 'b 'c 'e. (
           switch x {
           | Error(_) as resultE => onDone(resultE)
           | Ok(aToB) =>
-            ioR0->(map(r0 => \">>"(aToB, r0ToBToC(r0), ...), _))->unsafeRunAsync(onDone, _)
+            ioR0
+            ->(
+              map(
+                r0 => {
+                  let bToC = r0ToBToC(r0)
+                  x => bToC(aToB(x))
+                },
+                _,
+              )
+            )
+            ->unsafeRunAsync(onDone, _)
           }
         ),
     )
@@ -714,7 +820,7 @@ and composeAsync: 'a 'b 'c 'e. (
           | Error(_) as resultE => onDone(resultE)
           | Ok(aToB) =>
             Apply(ioR0ToBToC, ioR0)
-            ->(map(bToC => \">>"(aToB, bToC, ...), _))
+            ->(map(bToC => x => bToC(aToB(x)), _))
             ->unsafeRunAsync(onDone, _)
           }
         ),
@@ -727,7 +833,7 @@ and composeAsync: 'a 'b 'c 'e. (
           | Error(_) as resultE => onDone(resultE)
           | Ok(aToB) =>
             ioR0
-            ->(flatMap(r0 => r0ToIOBToC(r0)->map(bToC => \">>"(aToB, bToC, ...), _), _))
+            ->(flatMap(r0 => r0ToIOBToC(r0)->map(bToC => x => bToC(aToB(x)), _), _))
             ->unsafeRunAsync(onDone, _)
           }
         ),
@@ -742,7 +848,17 @@ and composeMap: 'a 'b 'c 'r0 'e. (
   t<'r0, 'e>,
   t<'b => 'c, 'e>,
 ) => t<'a => 'c, 'e> = (r0ToAToB, ioR0, ioBToC) =>
-  ioR0->flatMap(r0 => ioBToC->map(bToC => \">>"(x => r0ToAToB(r0)(x), bToC, _), _), _)
+  ioR0->flatMap(
+    r0 =>
+      ioBToC->map(
+        bToC => {
+          let aToB = r0ToAToB(r0)
+          x => bToC(aToB(x))
+        },
+        _,
+      ),
+    _,
+  )
 
 @ocaml.doc("
 compose specialization for a left-hand-side Apply
@@ -752,7 +868,7 @@ and composeApply: 'a 'b 'c 'r0 'e. (
   t<'r0, 'e>,
   t<'b => 'c, 'e>,
 ) => t<'a => 'c, 'e> = (ioR0ToAToB, ioR0, ioBToC) =>
-  Apply(ioR0ToAToB, ioR0)->flatMap(aToB => ioBToC->map(bToC => \">>"(aToB, bToC, ...), _), _)
+  Apply(ioR0ToAToB, ioR0)->flatMap(aToB => ioBToC->map(bToC => x => bToC(aToB(x)), _), _)
 
 @ocaml.doc("
 compose specialization for a left-hand-side FlatMap
@@ -762,7 +878,7 @@ and composeFlatMap: 'a 'b 'c 'r0 'e. (
   t<'r0, 'e>,
   t<'b => 'c, 'e>,
 ) => t<'a => 'c, 'e> = (r0ToIOAToB, ioR0, ioBToC) => ioR0->flatMap(r0 => {
-    r0ToIOAToB(r0)->flatMap(aToB => ioBToC->map(bToC => \">>"(aToB, bToC, ...), _), _)
+    r0ToIOAToB(r0)->flatMap(aToB => ioBToC->map(bToC => x => bToC(aToB(x)), _), _)
   }, _)
 
 @ocaml.doc("

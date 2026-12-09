@@ -681,7 +681,11 @@ with [newValue] in [str], returning a new string.
 ]}
 ")
 let replaceFirst = (~search: string, ~replaceWith: string, input: string): string =>
-  String.replace(input, search, replaceWith)
+  switch indexOf(~search, input) {
+  | None => input
+  | Some(index) =>
+    slice(0, index, input) ++ replaceWith ++ sliceToEnd(index + length(search), input)
+  }
 
 @ocaml.doc("
 [replaceEach(target, newValue, str)]replaces each occurrence of [target] with

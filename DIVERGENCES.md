@@ -263,7 +263,107 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 
 ---
 
-### 15. `Relude_IO`: Preserve `Apply` parallelism and error precedence in nested `Map`/`FlatMap`/`unsummonError`/`compose` combinators (PR #1 follow-up)
+### 15. `Relude_Ordering.BoundedEnum.toEnum`: Return `None` for out-of-range ints (upstream bug fix)
+
+- **PR / Commits:** `fix/ordering-to-enum-bijection` (`6bbbde6`)
+- **Affected function:**
+  - `Relude_Ordering.BoundedEnum.toEnum` ([src/Relude_Ordering.res](src/Relude_Ordering.res))
+- **Upstream & initial port behavior (verified against upstream `relude/src/Relude_Ordering.re:112-118`):**
+  - `BoundedEnum.toEnum` was defined as `i => Some(fromInt(i))`, which mapped every `i < 0` to `Some(#less_than)` and every `i > 0` to `Some(#greater_than)` and never returned `None`. This violated the `BOUNDED_ENUM` partial-bijection invariant (`toEnum(i) == Some(x) <=> fromEnum(x) == i` and `|{i | toEnum(i) != None}| == cardinality == 3`).
+- **New behavior in this port:**
+  - `BoundedEnum.toEnum` matches exhaustively on `{-1, 0, 1}` (`-1 => Some(#less_than)`, `0 => Some(#equal_to)`, `1 => Some(#greater_than)`, `_ => None`), satisfying the `BOUNDED_ENUM` partial-bijection, injectivity, cardinality, and order-preservation laws while keeping `Ordering.fromInt` clamping semantics unchanged.
+- **Public signature impact:** None. Exported `BoundedEnum: Relude_Interface.BOUNDED_ENUM with type t = t` module signature (`toEnum: int => option<t>`) and `fromInt: int => t` are unchanged.
+- **Formal verification:** `node verification/ordering-to-enum-bijection/verify.mjs` (10/10 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-ordering-to-enum-bijection/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Ordering_test.res` (`Ordering` `fromInt`/`toInt` and `Ordering BoundedEnum` `cardinality`, `fromEnum`, `toEnum`, and `toEnum(fromEnum(x))` round-trip).
+
+---
+
+### 16. `Relude_Js_Promise.toIO` and `toIOLazy`: Guarantee single-shot `onDone` callback when `onDone(Ok(v))` throws (upstream bug fix)
+
+- **PR / Commits:** `fix/js-promise-to-io-single-shot` (`9bf4619`)
+- **Affected functions:**
+  - `Relude_Js_Promise.toIO` ([src/js/Relude_Js_Promise.res](src/js/Relude_Js_Promise.res))
+  - `Relude_Js_Promise.toIOLazy` ([src/js/Relude_Js_Promise.res](src/js/Relude_Js_Promise.res))
+- **Upstream & initial port behavior (verified against upstream `relude/src/js/Relude_Js_Promise.re:15-38` and pre-fix `src/js/Relude_Js_Promise.res.mjs`):**
+  - Both `toIO` and `toIOLazy` chained `promise->Promise.then(v => Promise.resolve(onDone(Ok(v))))->Promise.catch(e => Promise.resolve(onDone(Error(e))))->ignore`.
+  - When a promise resolved and `onDone(Ok(v))` threw an exception, the `.then` promise rejected with that exception and the chained `.catch` intercepted it, invoking `onDone(Error(e))` a second time and violating `Relude_IO.async`'s single-shot callback contract.
+- **New behavior in this port:**
+  - `toIO` guards `onDone` with a `settled = ref(false)` state flag inside a local `finish` helper using exhaustive `switch settled.contents` so `onDone` is invoked at most once (never both `Ok` and `Error`), and `.catch` settles cleanly (`Promise.resolve()`) when `onDone(Ok(v))` throws.
+  - `toIOLazy` delegates to `Relude_IO.suspendIO(() => runPromise()->toIO)`, preserving lazy thunk evaluation and inheriting the same single-shot guarantee without duplication.
+- **Public signature impact:** None. Exported names (`toIO`, `toIOLazy`, `fromIOWithResult`, `fromIO`, `fromIOExn`, `fromIOJsExn`) and types are unchanged.
+- **Formal verification:** `node verification/js-promise-to-io-single-shot/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-js-promise-to-io-single-shot/SKILL.md`).
+- **Regression tests:** `__tests__/js/Relude_Js_Promise_test.res` (`toIO invokes onDone once when onDone(Ok) throws`, `toIOLazy invokes onDone once when onDone(Ok) throws`).
+
+---
+
+### 17. `Relude_SequenceZipper.WithSequence.Traversable.traverse`: Visit `left` sequence in logical order (upstream bug fix)
+
+- **PR / Commits:** `fix/sequence-zipper-traverse-order` (`05ce354`)
+- **Affected functions:**
+  - `Relude_SequenceZipper.WithSequence.Traversable.traverse` and `sequence` ([src/Relude_SequenceZipper.res](src/Relude_SequenceZipper.res), inherited by `Relude_ListZipper` and `Relude_ArrayZipper`)
+- **Upstream & initial port behavior (verified against upstream `relude/src/Relude_SequenceZipper.re:263-269`):**
+  - `Zipper(left, focus, right)` stores `left` in reverse order (so `head(left)` is immediately left of `focus`). While `foldLeft`, `foldRight`, `Foldable.foldMap`, and `toSequence` reverse `left` to visit elements in logical order `reverse(left) ++ [focus] ++ right`, `Traversable.traverse` called `STraversable.traverse(f, left)` directly on the reversed storage sequence. This violated the Traversable-Foldable consistency law (`foldMapDefault(f, z) != Foldable.foldMap(f, z)`) and made traversal effect order depend on focus position for any non-commutative `Applicative` (`List`, `Validation`, `Writer`, `State`, `Result`, `IO`).
+- **New behavior in this port:**
+  - `Traversable.traverse` traverses `S.reverse(left)` in logical order and reverses the traversed left sequence back when reconstructing the zipper (`make(S.reverse(x), y, z)`). Effect order now equals `reverse(left) ++ [focus] ++ right`, matches `Foldable.foldMap`, is invariant under `moveLeft`/`moveRight`, and preserves the internal reversed `left` storage invariant.
+- **Public signature impact:** None. Exported module shapes, functor signatures, and `.res.mjs` exports are unchanged.
+- **Formal verification:** `node verification/sequence-zipper-traverse-order/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node; skill `.claude/skills/verify-sequence-zipper-traverse-order/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_ListZipper_test.res` (`traverse visits left in logical order for ListZipper and ArrayZipper`).
+
+---
+
+### 18. `Relude_String.replaceFirst`: Literal replacement without JS `$` pattern expansion (upstream bug fix)
+
+- **PR / Commits:** `fix/string-replace-first-literal` (`3f0f991`)
+- **Affected functions:**
+  - `Relude_String.replaceFirst` ([src/Relude_String.res](src/Relude_String.res))
+  - `Relude_String.removeFirst` (delegates to `replaceFirst(~search, ~replaceWith="", input)`)
+- **Upstream & initial port behavior (verified against `relude/src/Relude_String.re:693-695`):**
+  - `replaceFirst` delegated to `Js.String.replace` / `String.replace` (JS `String.prototype.replace`), which silently interprets `$` replacement patterns (`$&`, `$$`, `` $` ``, `$'`) in `replaceWith` (e.g., `replaceFirst(~search="b", ~replaceWith="$&", "abc")` returned `"abc"` instead of `"a$&c"`, `replaceWith="$$100"` returned `"a$100c"` instead of `"a$$100c"`, `replaceWith="$`"` returned `"aac"`, and `replaceWith="$'"` returned `"acc"`), disagreeing with `replaceEach` on single-match inputs.
+- **New behavior in this port:**
+  - Dispatches exhaustively on `switch indexOf(~search, input)`: returns `input` when `None`, and `slice(0, index, input) ++ replaceWith ++ sliceToEnd(index + length(search), input)` when `Some(index)`. All `$` patterns in `replaceWith` are preserved literally, `search == ""` prepends `replaceWith` literally (`replaceWith ++ input`), and `replaceFirst` agrees with `replaceEach` on all single-match inputs with non-empty `search`.
+- **Public signature impact:** None. Exported name and type (`let replaceFirst: (~search: string, ~replaceWith: string, string) => string`) are unchanged.
+- **Formal verification:** `node verification/string-replace-first-literal/verify.mjs` (12/12 checks, Z3 `QF_SLIA` + Node including 621-case single-match `replaceEach` agreement matrix; skill `.claude/skills/verify-string-replace-first-literal/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_String_test.res` (`replaceFirst treats JS $ replacement patterns literally` and `replaceFirst edge cases and agreement with replaceEach`).
+
+---
+
+### 19. `Relude_Decimal.show`: Accurate sign placement and zero-padding for negative exponents and negative mantissas (upstream bug fix)
+
+- **PR / Commits:** `fix/decimal-show-negative-exponent` (`398a977`)
+- **Affected function:**
+  - `Relude_Decimal.show` ([src/Relude_Decimal.res](src/Relude_Decimal.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Decimal.re:69-84`):**
+  - For `exponent < 0`, `show` called `Relude_String.splitAt(exponent, Int.toString(mantissa))` and concatenated `whole ++ "." ++ fractional` without extracting the sign or zero-padding when `|mantissa|` had `<= -exponent` digits.
+  - This produced numerically wrong and syntactically malformed strings: `Decimal(5, -2) -> ".5"` (10× wrong), `Decimal(5, -3) -> ".5"` (100× wrong), `Decimal(-5, -2) -> ".-5"`, `Decimal(-12, -2) -> "-.12"`, `Decimal(-12, -3) -> ".-12"`, and `Decimal(0, -2) -> ".0"`.
+- **New behavior in this port:**
+  - Dispatches exhaustively on `Relude_Int.compare(exponent, 0)`:
+    - `#equal_to` and `#greater_than` preserve existing formatting (`"12345"`, `"0"`, `"1234500"`).
+    - `#less_than` extracts `(sign, digits)` from `Int.toString(mantissa)` via `mantissa < 0` and `String.sliceToEnd(raw, ~start=1)` (avoiding `Int.abs(Int.bottom)` 32-bit overflow), then emits `sign ++ "0." ++ Relude_String.repeat(scale - digitCount, "0") ++ digits` when `digitCount <= scale`, or `sign ++ whole ++ "." ++ fractional` from `Relude_String.splitAt(digitCount - scale, digits)` when `digitCount > scale`.
+- **Public signature impact:** None. Exported names and types (`let show: t => string`) are unchanged.
+- **Formal verification:** `node verification/decimal-show-negative-exponent/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node including 266-case BigInt rational-equivalence matrix; skill `.claude/skills/verify-decimal-show-negative-exponent/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Decimal_test.res` (`show negative exponents, negative mantissas, zero, and Int.bottom/top`, 18 parameterized cases).
+
+---
+
+### 20. `Relude_IO.compose` (`<<<` / `andThen` / `>>>`): Eagerly evaluate composed IO thunks once during `unsafeRunAsync` (v12-port bug fix)
+
+- **PR / Commits:** `fix/io-compose-staging` (`7d60e79`)
+- **Affected functions:**
+  - `Relude_IO.compose`, `Relude_IO.andThen`, `Relude_IO.\"<<<"`, `Relude_IO.\">>>"`, and internal specializations `composePure`, `composeSuspend`, `composeSuspendIO`, `composeAsync`, `composeMap`, `composeApply`, `composeFlatMap` ([src/Relude_IO.res](src/Relude_IO.res))
+- **Initial v12 port behavior (diverging from upstream `relude/src/Relude_IO.re:503-765`):**
+  - Partial application of the 3-arg uncurried `Relude_Function.Infix.\">>"` (`\">>"(aToB, getBToC(), ...)`) compiled to `extra => $great$great(aToB, getBToC(), extra)`, deferring `getBToC()` and `r0ToBToC(r0)` out of `unsafeRunAsync` into every call of the returned pure function `'a => 'c`.
+  - `composeSuspend` and `composeMap` also wrapped `getAToB()` / `r0ToAToB(r0)` inside `x => getAToB()(x)` / `x => r0ToAToB(r0)(x)`, and `composeApply` deferred `r0ToAToB(r0)` inside `\">>"(r0ToAToB(r0), bToC, _)`.
+  - Consequently, running `IO.compose(IO.suspend(...), IO.suspend(...))` via `unsafeRunAsync` left both effect counters at `0`, then incremented both counters on every invocation of the returned pure function `fn(x)`.
+- **New behavior in this port (restores upstream eager-on-run semantics):**
+  - Every `compose*` branch binds `let aToB = ...` / `let bToC = ...` during `unsafeRunAsync` before returning the pure closure `x => bToC(aToB(x))`.
+  - Reached `Suspend`, `Map`, and `Apply` thunks execute exactly once during `unsafeRunAsync` and `0` times across subsequent invocations of `fn(x)`, while RHS `Throw` continues to short-circuit with `0` LHS thunk evaluations.
+- **Public signature impact:** None. Exported names, types, and `.res.mjs` exports are unchanged.
+- **Formal verification:** `node verification/io-compose-staging/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node 23-case runtime matrix; skill `.claude/skills/verify-io-compose-staging/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_IO_test.res` (`IO compose > thunk staging regressions`, 3 tests covering `Suspend`/`Suspend`, `Map`/`Apply`, `Pure`/`SuspendIO`/`Async`, and `>>>`).
+
+---
+
+### 21. `Relude_IO`: Preserve `Apply` parallelism and error precedence in nested `Map`/`FlatMap`/`unsummonError`/`compose` combinators (PR #1 follow-up)
 
 - **PR / Commits:** `fix/io-nested-apply-rewrites` (`c330d6c`)
 - **Affected functions:**

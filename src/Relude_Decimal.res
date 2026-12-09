@@ -63,19 +63,31 @@ was represented as a [float].
 ]}
 ")
 let show: t => string = (Decimal(mantissa, exponent)) =>
-  if exponent == 0 {
-    Int.toString(mantissa)
-  } else if exponent > 0 {
-    if mantissa == 0 {
-      "0"
-    } else {
+  switch Relude_Int.compare(exponent, 0) {
+  | #equal_to => Int.toString(mantissa)
+  | #greater_than =>
+    switch mantissa == 0 {
+    | true => "0"
+    | false =>
       let zeroes = Relude_String.repeat(exponent, "0")
       Int.toString(mantissa) ++ zeroes
     }
-  } else {
-    /* mantissa < 0 */
-    let (whole, fractional) = Relude_String.splitAt(exponent, Int.toString(mantissa))
-    whole ++ ("." ++ fractional)
+  | #less_than =>
+    let raw = Int.toString(mantissa)
+    let (sign, digits) = switch mantissa < 0 {
+    | true => ("-", String.slice(raw, ~start=1))
+    | false => ("", raw)
+    }
+    let scale = -exponent
+    let digitCount = String.length(digits)
+    switch digitCount <= scale {
+    | true =>
+      let leadingZeroes = Relude_String.repeat(scale - digitCount, "0")
+      sign ++ "0." ++ leadingZeroes ++ digits
+    | false =>
+      let (whole, fractional) = Relude_String.splitAt(digitCount - scale, digits)
+      sign ++ whole ++ "." ++ fractional
+    }
   }
 
 @ocaml.doc("
