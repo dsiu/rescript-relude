@@ -15,10 +15,10 @@ description: "Formally verify Relude_Extensions_BoundedEnum.inverseMap* (src/ext
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `b61443b` (pre-fix baseline — flat uncurried signatures)
+- **Sync commit:** `801f513` (`fix(bounded-enum): stage inverseMap* to build lookup structures once per handle`)
 - **Covered source file and functions:**
   - `src/extensions/Relude_Extensions_BoundedEnum.res` (compiled to `src/extensions/Relude_Extensions_BoundedEnum.res.mjs`):
-    - `inverseMapEqBy`, `inverseMapEq`, `inverseMapOrdBy`, `inverseMapOrd`, `inverseMapString` (`src/extensions/Relude_Extensions_BoundedEnum.res:69-188`, compiled to `src/extensions/Relude_Extensions_BoundedEnum.res.mjs:78-107`)
+    - `inverseMapEqBy`, `inverseMapEq`, `inverseMapOrdBy`, `inverseMapOrd`, `inverseMapString` (`src/extensions/Relude_Extensions_BoundedEnum.res:69-188`, compiled to `src/extensions/Relude_Extensions_BoundedEnum.res.mjs:78-109`)
 - **Verification artifacts:**
   - `verification/bounded-enum-inverse-map-staging/bounded_enum_inverse_map_staging.smt2` — Z3 SMT-LIB2 (`QF_LIA`) model comparing per-call rebuild vs one-time staged lookup construction
   - `verification/bounded-enum-inverse-map-staging/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, Z3 model checks, and runtime checks against compiled `.res.mjs` modules)
@@ -28,7 +28,7 @@ description: "Formally verify Relude_Extensions_BoundedEnum.inverseMap* (src/ext
 Run:
 
 ```bash
-git diff b61443b -- src/extensions/Relude_Extensions_BoundedEnum.res
+git diff 801f513 -- src/extensions/Relude_Extensions_BoundedEnum.res
 ```
 
 If the diff touches any `inverseMap*` function, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -47,10 +47,19 @@ Requirements: `z3` and `node`. Runtime is under 2 seconds.
 
 The suite runs 10 checks and exits `0` only when all 10 pass, or `1` when any check fails.
 
-### Baseline at sync commit `b61443b` (1 PASS, 9 FAIL — pre-fix red baseline)
+### Baseline at sync commit `801f513` (10 PASS, 0 FAIL)
 
-- **1 PASS:** `z3:lookup_result_semantics_preserved` (`unsat`).
-- **9 FAIL:** `code_to_model_sync`, 5 Z3 staging checks (`sat`), and all 3 `real_*` runtime checks fail because `inverseMap*` take all arguments flat and rebuild lookup structures on every call.
+**All 10 checks pass (10 PASS, 0 FAIL):**
+1. `code_to_model_sync` — confirms all 5 `inverseMap*` functions in `.res` and `.res.mjs` are staged to build lookup structures once and return lookup closures.
+2. `z3:eq_staging_single_enumeration` (`unsat`) — proved for all `N >= 1`: `inverseMapEqBy`/`inverseMapEq` evaluate `eToA` exactly `N` times and build `lookupList` once across 3 lookups.
+3. `z3:ord_staging_single_map_build` (`unsat`) — proved for all `N >= 1`: `inverseMapOrdBy`/`inverseMapOrd`/`inverseMapString` instantiate `Map.Make` once and evaluate `eToA` `N` times across 3 lookups.
+4. `z3:staging_zero_lookup_cost_invariant` (`unsat`) — proved for all `N >= 1`: each lookup incurs `0` `eToA` evaluations and `0` structure rebuilds.
+5. `z3:staging_strictly_beats_rebuild` (`unsat`) — proved for all `N >= 1`: 2 lookups cost `N < 2*N` `eToA` evaluations.
+6. `z3:independent_handles_isolated` (`unsat`) — proved for all `N1, N2 >= 1`: independent handles stage once each with `0` cross-handle or per-lookup rebuilds.
+7. `z3:lookup_result_semantics_preserved` (`unsat`) — proved for all distinct elements/keys: hits return `Some(e)` and misses return `None`.
+8. `real_inverseMapEqBy_and_Eq_staged` — `inverseMapEqBy` and `inverseMapEq` each enumerate 12 months once at staging and perform `0` `eToA`/`succ` calls across 17 lookups.
+9. `real_inverseMapOrdBy_Ord_String_staged` — `inverseMapOrdBy`, `inverseMapOrd`, and `inverseMapString` each build `Map` once (12 `eToA`/`succ` calls) and perform `0` during 17 lookups.
+10. `real_independent_handles_and_inherited_modules` — independent handles stay isolated with 12 calls each; `Relude_Bool`, `Relude_Ordering`, and `Relude_Unit` inherit staged `inverseMapString`.
 
 ### Telling a Real Bug from a Modeling Error
 

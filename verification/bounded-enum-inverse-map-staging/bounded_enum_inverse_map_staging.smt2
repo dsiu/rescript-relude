@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_Extensions_BoundedEnum.inverseMap* staging
 ; Source:
-;   - src/extensions/Relude_Extensions_BoundedEnum.res:69-188 (pre-fix baseline b61443b)
-;     Compiled JS: src/extensions/Relude_Extensions_BoundedEnum.res.mjs:78-107
+;   - src/extensions/Relude_Extensions_BoundedEnum.res:69-188 (sync commit 801f513)
+;     Compiled JS: src/extensions/Relude_Extensions_BoundedEnum.res.mjs:78-109
 ;
 ; Run with: z3 -smt2 verification/bounded-enum-inverse-map-staging/bounded_enum_inverse_map_staging.smt2
 ;
@@ -38,17 +38,17 @@
 ; ============================================================================
 ; Current Implementation Under Verification (src/extensions/Relude_Extensions_BoundedEnum.res:69-188)
 ; ============================================================================
-; Pre-fix baseline (commit b61443b):
-;   inverseMapEqBy:   ((a, a) => bool, E.t => a, a) => option<E.t>
-;   inverseMapEq:     (~eqA: module(EQ), E.t => a, a) => option<E.t>
-;   inverseMapOrdBy:  ((a, a) => ordering, E.t => a, a) => option<E.t>
-;   inverseMapOrd:    (~ordA: module(ORD), E.t => a, a) => option<E.t>
-;   inverseMapString: (E.t => string, string) => option<E.t>
-; Flat uncurried functions rebuild `lookupList` / `Map.Make` + `lookupMap` on
-; every lookup call (`false`).
+; Fixed implementation (commit 801f513):
+;   inverseMapEqBy:   ((a, a) => bool, E.t => a) => a => option<E.t>
+;   inverseMapEq:     (~eqA: module(EQ), E.t => a) => a => option<E.t>
+;   inverseMapOrdBy:  ((a, a) => ordering, E.t => a) => a => option<E.t>
+;   inverseMapOrd:    (~ordA: module(ORD), E.t => a) => a => option<E.t>
+;   inverseMapString: (E.t => string) => string => option<E.t>
+; Staged closure-returning functions build `lookupList` / `Map.Make` +
+; `lookupMap` once per handle (`true`).
 
 (define-fun impl_stages_lookup_once () Bool
-  false)
+  true)
 
 ; ============================================================================
 ; Staging Cost Transition Model

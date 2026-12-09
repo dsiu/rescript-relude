@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_Extensions_BoundedEnum.inverseMap* staging.
  *
- * Sync commit: b61443b (pre-fix baseline — flat uncurried signatures rebuild lookupList / Map.Make on every call)
+ * Sync commit: 801f513 (fix(bounded-enum): stage inverseMap* to build lookup structures once per handle)
  * Covers:
- *   - src/extensions/Relude_Extensions_BoundedEnum.res:69-188 (compiled to src/extensions/Relude_Extensions_BoundedEnum.res.mjs:78-107)
+ *   - src/extensions/Relude_Extensions_BoundedEnum.res:69-188 (compiled to src/extensions/Relude_Extensions_BoundedEnum.res.mjs:78-109)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).
  * Exit code: 0 if all checks pass, 1 if any check fails.
