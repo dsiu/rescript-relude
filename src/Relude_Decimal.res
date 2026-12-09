@@ -75,7 +75,7 @@ let show: t => string = (Decimal(mantissa, exponent)) =>
   | #less_than =>
     let raw = Int.toString(mantissa)
     let (sign, digits) = switch mantissa < 0 {
-    | true => ("-", String.sliceToEnd(raw, ~start=1))
+    | true => ("-", String.slice(raw, ~start=1))
     | false => ("", raw)
     }
     let scale = -exponent
