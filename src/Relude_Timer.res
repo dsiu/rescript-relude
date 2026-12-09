@@ -30,13 +30,10 @@ let repeatTimes = (~delayMS: int, ~times: int, f: unit => unit): (unit => unit) 
   | true => () => ()
   | false =>
     let timerId = ref(None)
-    let cancel = () =>
-      switch timerId.contents {
-      | Some(id) =>
-        clearInterval(id)
-        timerId := None
-      | None => ()
-      }
+    let cancel = () => {
+      timerId.contents->(Relude_Option.forEach(x => clearInterval(x), _))
+      timerId := None
+    }
     let callCount = ref(0)
     timerId := Some(setInterval(() => {
           callCount := callCount.contents + 1
