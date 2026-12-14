@@ -3,9 +3,9 @@
  * Formal verification suite for Relude_Free_Applicative.foldFree
  * (Free Applicative Homomorphism & left-to-right effect/error accumulation order).
  *
- * Sync commit: 1a42d09 (pre-fix baseline)
+ * Sync commit: ca3c0e4 (fix(free-applicative): preserve applicative homomorphism order in foldFree)
  * Covers:
- *   - src/Relude_Free_Applicative.res:106-110
+ *   - src/Relude_Free_Applicative.res:106-111
  *     (compiled to src/Relude_Free_Applicative.res.mjs:65-71, 82-102)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).

@@ -7,7 +7,7 @@ description: "Formally verify Relude_Free_Applicative.foldFree satisfies the Fre
 
 ## Property & Harm
 
-- **Property:** `Relude_Free_Applicative.WithFunctor(F).WithApplicative(A).WithNT(NT).foldFree` (and `WithApplicativeAndNT(A, NT).foldFree`) (`src/Relude_Free_Applicative.res:106-110`) must be a lawful Applicative homomorphism from `FreeAp<F>` to `A`:
+- **Property:** `Relude_Free_Applicative.WithFunctor(F).WithApplicative(A).WithNT(NT).foldFree` (and `WithApplicativeAndNT(A, NT).foldFree`) (`src/Relude_Free_Applicative.res:106-111`) must be a lawful Applicative homomorphism from `FreeAp<F>` to `A`:
   1. **Applicative Homomorphism:** `foldFree(apply(u, v)) == A.apply(foldFree(u), foldFree(v))` for all Free Applicative programs `u` and `v`.
   2. **Left-to-Right Step Order:** For `Apply(fx, freeXToA)`, `NT.f(fx)` must be evaluated/accumulated on the LEFT of `A.apply` before `foldFree(freeXToA)` on the RIGHT (`A.apply(A.map(x => xToA => xToA(x), NT.f(fx)), foldFree(freeXToA))`).
   3. **Multi-Field Left-to-Right Accumulation:** A chain `make <$> liftF(e1) <*> liftF(e2) <*> liftF(e3)` accumulates errors/effects in order `[e1, e2, e3]` (not `[e3, e2, e1]`).
@@ -17,11 +17,11 @@ description: "Formally verify Relude_Free_Applicative.foldFree satisfies the Fre
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `1a42d09` (pre-fix baseline)
+- **Sync commit:** `ca3c0e4` (`fix(free-applicative): preserve applicative homomorphism order in foldFree`)
 - **Covered source file and functions:**
   - `src/Relude_Free_Applicative.res` (compiled to `src/Relude_Free_Applicative.res.mjs`):
-    - `WithFunctor.WithApplicative.WithNT.foldFree` (`src/Relude_Free_Applicative.res:106-110`, compiled to `src/Relude_Free_Applicative.res.mjs:65-71`)
-    - `WithFunctor.WithApplicativeAndNT.foldFree` (`src/Relude_Free_Applicative.res:114-120`, compiled to `src/Relude_Free_Applicative.res.mjs:82-102`)
+    - `WithFunctor.WithApplicative.WithNT.foldFree` (`src/Relude_Free_Applicative.res:106-111`, compiled to `src/Relude_Free_Applicative.res.mjs:65-71`)
+    - `WithFunctor.WithApplicativeAndNT.foldFree` (`src/Relude_Free_Applicative.res:115-121`, compiled to `src/Relude_Free_Applicative.res.mjs:82-102`)
 - **Verification artifacts:**
   - `verification/free-applicative-foldfree-order/model.smt2` — Z3 SMT-LIB2 (`QF_SLIA`) proofs for Applicative Homomorphism, left-to-right `Apply` step order, 3-field chain order, associativity/reassociation invariance, and `Pure`/singleton `liftF` identity
   - `verification/free-applicative-foldfree-order/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, 5 Z3 `QF_SLIA` checks, and 5 real-code runtime checks against compiled `src/Relude_Free_Applicative.res.mjs`)
@@ -31,7 +31,7 @@ description: "Formally verify Relude_Free_Applicative.foldFree satisfies the Fre
 Run:
 
 ```bash
-git diff 1a42d09 -- src/Relude_Free_Applicative.res
+git diff ca3c0e4 -- src/Relude_Free_Applicative.res
 ```
 
 If the diff touches `foldFree` (or `apply`/`map`/`liftF`), run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -50,11 +50,20 @@ Requirements: `z3` and `node`. Runtime is under 1 second.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Baseline at sync commit `1a42d09` (pre-fix: 1 PASS, 10 FAIL)
+### Baseline at sync commit `ca3c0e4` (11 PASS, 0 FAIL)
 
-At the pre-fix baseline (`1a42d09`), 10 checks fail as expected, exposing the reversed `foldFree` order, and 1 passes:
-- **PASS:** `z3:pure_and_singleton_liftf_identity` (0- and 1-step programs do not expose the reversal bug).
-- **FAIL:** `code_to_model_sync`, `z3:applicative_homomorphism`, `z3:apply_step_left_to_right`, `z3:multi_field_left_to_right_order`, `z3:associativity_reassociation_invariance`, `real_applicative_homomorphism_writer`, `real_validation_error_order`, `real_effect_evaluation_order`, `real_functor_map_and_pure_laws`, `real_exhaustive_homomorphism_matrix`.
+**All 11 checks pass (11 PASS, 0 FAIL):**
+1. `code_to_model_sync` — confirms `src/Relude_Free_Applicative.{res,res.mjs}` `foldFree` interprets `NT.f(fx)` on the left of `A.apply` via `A.map(x => xToA => xToA(x), NT.f(fx))` before `foldFree(freeXToA)` (all 3 compiled blocks verified).
+2. `z3:applicative_homomorphism` (`unsat`) — proved for all non-empty symbolic `u, v`: `foldFree(apply(u, v)) == A.apply(foldFree(u), foldFree(v))`.
+3. `z3:apply_step_left_to_right` (`unsat`) — proved for all symbolic `fx` and `rest`: `fold_step(fx, fold_eff(rest)) == fx ++ rest`.
+4. `z3:multi_field_left_to_right_order` (`unsat`) — proved for all symbolic `e1, e2, e3`: 3-step `foldFree` preserves exact `e1 ++ e2 ++ e3` order.
+5. `z3:associativity_reassociation_invariance` (`unsat`) — proved for all symbolic `u, v, w`: left- and right-associated `apply` satisfy homomorphism and preserve `u ++ v ++ w`.
+6. `z3:pure_and_singleton_liftf_identity` (`unsat`) — proved for `Pure` and singleton `liftF`: `foldFree(Pure(a)) == A.pure(a)` and `foldFree(liftF(e)) == NT.f(e)`.
+7. `real_applicative_homomorphism_writer` — `foldFree(apply(u, v)) == A.apply(foldFree(u), foldFree(v))` with exact log `[u1, v1, v2]` and value `A+B+C`.
+8. `real_validation_error_order` — all 6 Validation success & left-to-right error accumulation cases matched across `WithNT` and `WithApplicativeAndNT`.
+9. `real_effect_evaluation_order` — strict `NT.f` evaluation trace and accumulated log both match `[e1, e2, e3, e4]` with value `1-2-3-4`.
+10. `real_functor_map_and_pure_laws` — `Pure`, `liftF`, and `Functor.map` homomorphism laws all hold with left-to-right log `[m1, m2]`.
+11. `real_exhaustive_homomorphism_matrix` — all 18 exhaustive (`len 0..3 x len 0..3` + associativity) homomorphism checks matched.
 
 ### Telling a Real Bug from a Modeling Error
 

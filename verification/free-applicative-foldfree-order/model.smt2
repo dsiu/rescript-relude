@@ -1,6 +1,6 @@
 ; Formal SMT-LIB2 model of Relude_Free_Applicative.WithFunctor.WithApplicative.WithNT.foldFree
 ; Source:
-;   - src/Relude_Free_Applicative.res:106-110 (sync commit 1a42d09)
+;   - src/Relude_Free_Applicative.res:106-111 (sync commit ca3c0e4)
 ;     Compiled JS: src/Relude_Free_Applicative.res.mjs:65-71, 82-102
 ;
 ; Run with: z3 -smt2 verification/free-applicative-foldfree-order/model.smt2
@@ -42,14 +42,15 @@
 (set-logic QF_SLIA)
 
 ; ============================================================================
-; Current Implementation Under Verification (src/Relude_Free_Applicative.res:106-110)
+; Current Implementation Under Verification (src/Relude_Free_Applicative.res:106-111)
 ; ============================================================================
-; Pre-fix baseline (commit 1a42d09):
-;   | Apply(fx, freeXToA) => A.apply(foldFree(freeXToA), NT.f(fx))
-;   Evaluates foldFree(freeXToA) on the left and NT.f(fx) on the right (`false`).
+; Fixed implementation (commit ca3c0e4):
+;   | Apply(fx, freeXToA) =>
+;     A.apply(A.map(x => xToA => xToA(x), NT.f(fx)), foldFree(freeXToA))
+;   Evaluates NT.f(fx) on the left and foldFree(freeXToA) on the right (`true`).
 
 (define-fun impl_left_to_right () Bool
-  false)
+  true)
 
 ; Uninterpreted reversal function; exact algebraic axioms for `rev` are
 ; instantiated on the symbolic sequences in each check.
