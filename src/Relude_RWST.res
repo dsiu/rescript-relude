@@ -71,16 +71,10 @@ module WithMonad = (M: MONAD) => {
     t<'a => 'b, 'r, 's, 'w>,
     t<'a, 'r, 's, 'w>,
   ) => t<'b, 'r, 's, 'w> = (appendLog, RWST(runAToB), RWST(runA)) => RWST(
-    (r, s) => {
-      let mAToB = runAToB(r, s)
-      let mA = runA(r, s)
-      let f = (RWSResult(aToB, _s1, w1), RWSResult(a, s2, w2)) => RWSResult(
-        aToB(a),
-        s2,
-        appendLog(w1, w2),
-      )
-      M.apply(M.map(x => f(x, ...), mAToB), mA)
-    },
+    (r, s) =>
+      runAToB(r, s)->M.flat_map((RWSResult(aToB, s1, w1)) =>
+        runA(r, s1)->M.map((RWSResult(a, s2, w2)) => RWSResult(aToB(a), s2, appendLog(w1, w2)), _)
+      ),
   )
 
   let pureWithEmptyLog: 'a 'r 's 'w. ('w, 'a) => t<'a, 'r, 's, 'w> = (w, a) => RWST(
