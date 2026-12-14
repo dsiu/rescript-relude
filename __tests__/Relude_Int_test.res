@@ -52,6 +52,42 @@ describe("Int", () => {
 
   test("rangeAsArray for invalid range", () => expect(Int.rangeAsArray(5, 0))->toEqual([]))
 
+  test("rangeAsList and rangeAsArray boundary and empty ranges", () =>
+    expect((
+      Int.rangeAsList(10, 10),
+      Int.rangeAsArray(10, 10),
+      Int.rangeAsList(Int.bottom, Int.bottom + 3),
+      Int.rangeAsArray(Int.bottom, Int.bottom + 3),
+      Int.rangeAsList(Int.top - 2, Int.top),
+      Int.rangeAsArray(Int.top - 2, Int.top),
+      Int.rangeAsList(Int.top, Int.bottom),
+      Int.rangeAsArray(Int.top, Int.bottom),
+    ))->toEqual((
+      list{},
+      [],
+      list{Int.bottom, Int.bottom + 1, Int.bottom + 2},
+      [Int.bottom, Int.bottom + 1, Int.bottom + 2],
+      list{Int.top - 2, Int.top - 1},
+      [Int.top - 2, Int.top - 1],
+      list{},
+      [],
+    ))
+  )
+
+  test("rangeAsList and rangeAsArray large ranges are stack-safe", () => {
+    let n = 50000
+    let xs = Int.rangeAsList(0, n)
+    let arr = Int.rangeAsArray(0, n)
+    expect((
+      List.length(xs),
+      List.head(xs),
+      List.head(List.reverse(xs)),
+      Array.length(arr),
+      arr[0],
+      arr[n - 1],
+    ))->toEqual((n, Some(0), Some(n - 1), n, Some(0), Some(n - 1)))
+  })
+
   test("add", () => expect(Int.Semiring.add(4, 5))->toEqual(9))
 
   test("multiply", () => expect(Int.Semiring.multiply(4, 5))->toEqual(20))

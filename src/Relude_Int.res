@@ -86,11 +86,19 @@ let degree: int => int = a => Math.Int.min(Math.Int.abs(a), top)
   rangeAsList(15, 10) == [];
 ]}
 ")
-let rec rangeAsList = (start: int, end_: int): list<int> =>
+let rangeAsList = (start: int, end_: int): list<int> =>
   if start >= end_ {
     list{}
   } else {
-    list{start, ...rangeAsList(start + 1, end_)}
+    let rec go = (acc, current) => {
+      let nextAcc = list{current, ...acc}
+      if current <= start {
+        nextAcc
+      } else {
+        go(nextAcc, current - 1)
+      }
+    }
+    go(list{}, end_ - 1)
   }
 
 @ocaml.doc("
@@ -103,11 +111,11 @@ let rec rangeAsList = (start: int, end_: int): list<int> =>
   rangeAsArray(15, 10) == [||];
 ]}
 ")
-let rec rangeAsArray: (int, int) => array<int> = (start, end_) =>
+let rangeAsArray: (int, int) => array<int> = (start, end_) =>
   if start >= end_ {
     []
   } else {
-    Relude_Array_Instances.concat([start], rangeAsArray(start + 1, end_))
+    Array.fromInitializer(~length=end_ - start, i => start + i)
   }
 
 @ocaml.doc("
