@@ -17,7 +17,7 @@ description: "Formally verify Relude_Tree.foldLeft pre-order traversal consisten
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `1a42d09` (pre-fix baseline on `rescript-v12`)
+- **Sync commit:** `4bde60d` (`fix(tree): use pre-order traversal in Relude_Tree.foldLeft`)
 - **Covered source files and functions:**
   - `src/Relude_Tree.res` (compiled to `src/Relude_Tree.res.mjs`):
     - `foldLeft` (`src/Relude_Tree.res:241-244`, compiled `src/Relude_Tree.res.mjs:232-235`)
@@ -32,7 +32,7 @@ description: "Formally verify Relude_Tree.foldLeft pre-order traversal consisten
 Run:
 
 ```bash
-git diff 1a42d09 -- src/Relude_Tree.res
+git diff 4bde60d -- src/Relude_Tree.res
 ```
 
 If the diff touches `foldLeft`, `foldRight`, or `Foldable`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -51,22 +51,20 @@ Requirements: `z3` and `node`. Runtime is under 1 second.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Baseline at sync commit `1a42d09` (pre-fix: 3 PASS, 8 FAIL)
+### Baseline at sync commit `4bde60d` (11 PASS, 0 FAIL)
 
-**Passing checks (3):**
-1. `code_to_model_sync` — confirms `src/Relude_Tree.{res,res.mjs}` matches the pre-fix post-order model.
-2. `z3:fold_left_singleton_agrees` (`unsat`) — proved: singleton leaf trees agree between `foldLeft` and `toList`.
-3. `real_singleton_and_commutative_folds` — singleton conversions and commutative sums agree across all test trees.
-
-**Failing checks (8 — expected pre-fix baseline):**
-1. `z3:fold_left_matches_to_list` (`sat`) — post-order `toArray` disagrees with pre-order `toList`.
-2. `z3:fold_left_matches_to_non_empty_list` (`sat`) — nested 2-level `foldLeft` disagrees with `toNonEmptyList`.
-3. `z3:fold_left_fold_right_duality` (`sat`) — `rev(foldLeft order)` disagrees with `foldRight` visit order.
-4. `z3:fold_map_matches_traverse` (`sat`) — `Fold_Map` disagrees with `Traversable.traverse`.
-5. `z3:fold_left_root_first_monoid_plus` (`sat`) — `foldLeft` visits children before root.
-6. `real_to_list_equals_to_array_and_nel` — `Tree.toArray` returns post-order while `toList`/`toNonEmptyList`/`toNonEmptyArray` return pre-order.
-7. `real_fold_left_fold_right_duality` — `foldLeft` order disagrees with `foldRight`.
-8. `real_fold_map_matches_traverse` — `Fold_Map`/`Fold_Map_Any`/`Fold_Map_Plus`/`find` disagree with `Traversable.traverse` pre-order.
+**Passing checks (11):**
+1. `code_to_model_sync` — confirms `src/Relude_Tree.{res,res.mjs}` matches the fixed pre-order model (`let acc = f(init, value)` then `Relude_List.foldLeft` over `children`).
+2. `z3:fold_left_matches_to_list` (`unsat`) — proved: `toArray`/`foldLeft` visitation order equals `toList` pre-order.
+3. `z3:fold_left_matches_to_non_empty_list` (`unsat`) — proved: 2-level nested `foldLeft` matches `toNonEmptyList` pre-order.
+4. `z3:fold_left_fold_right_duality` (`unsat`) — proved: `rev(foldLeft order)` equals `foldRight` right-to-left visit order.
+5. `z3:fold_map_matches_traverse` (`unsat`) — proved: `Foldable.Fold_Map` order equals `Traversable.traverse` pre-order.
+6. `z3:fold_left_root_first_monoid_plus` (`unsat`) — proved: `foldLeft` visits root value first before any children.
+7. `z3:fold_left_singleton_agrees` (`unsat`) — proved: for singleton leaf trees, `foldLeft` agrees with `toList`.
+8. `real_to_list_equals_to_array_and_nel` — 6/6 test trees agreed across `toList`, `toArray`, `toNonEmptyList`, and `toNonEmptyArray`.
+9. `real_fold_left_fold_right_duality` — 6/6 test trees satisfied `foldLeft`/`foldRight` duality and non-associative left-fold order.
+10. `real_fold_map_matches_traverse` — 6/6 test trees matched `Fold_Map`/`Fold_Map_Any`/`Fold_Map_Plus`/`find` with `Traversable.traverse` pre-order.
+11. `real_singleton_and_commutative_folds` — 6/6 test trees agreed on singleton conversions and commutative `foldLeft`/`foldRight` sums.
 
 ### Telling a Real Bug from a Modeling Error
 

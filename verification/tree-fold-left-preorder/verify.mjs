@@ -3,7 +3,7 @@
  * Formal verification suite for Relude_Tree.foldLeft pre-order traversal
  * (and Foldable / Fold_Map / toArray / toList / toNonEmptyList / Traversable consistency).
  *
- * Sync commit: 1a42d09 (pre-fix baseline on rescript-v12)
+ * Sync commit: 4bde60d (fix(tree): use pre-order traversal in Relude_Tree.foldLeft)
  * Covers:
  *   - src/Relude_Tree.res:241-252 (compiled to src/Relude_Tree.res.mjs:232-240)
  *   - src/Relude_Tree.res:254-274 (Foldable, Fold_Map, Fold_Map_Any, Fold_Map_Plus)
@@ -141,30 +141,30 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("Tree.foldLeft or Tree.foldRight export missing");
   }
 
-  // Pre-fix checks: foldLeft folds children with init first, then calls f(acc, value)
+  // Post-fix checks: foldLeft applies f(init, value) first, then folds children left-to-right
   const resMatch = treeRes.match(/let rec foldLeft:[\s\S]*?let rec foldRight:/);
   if (
     !resMatch ||
+    !resMatch[0].includes("let acc = f(init, value)") ||
     !resMatch[0].includes(
-      "let acc = children->Relude_List.foldLeft((acc, child) => foldLeft(f, acc, child), init, _)"
-    ) ||
-    !resMatch[0].includes("f(acc, value)")
+      "children->Relude_List.foldLeft((acc, child) => foldLeft(f, acc, child), acc, _)"
+    )
   ) {
     syncIssues.push(
-      "Relude_Tree.foldLeft (.res) does not match modeled pre-fix implementation (update model.smt2!)"
+      "Relude_Tree.foldLeft (.res) does not match modeled fixed implementation (update model.smt2!)"
     );
   }
 
   const mjsMatch = treeMjs.match(/function foldLeft\([\s\S]*?function foldRight\(/);
   if (
     !mjsMatch ||
+    !mjsMatch[0].includes("let acc = f(init, param.value);") ||
     !mjsMatch[0].includes(
-      "let acc = Relude_List.foldLeft((acc, child) => foldLeft(f, acc, child), init, param.children);"
-    ) ||
-    !mjsMatch[0].includes("return f(acc, param.value);")
+      "return Relude_List.foldLeft((acc, child) => foldLeft(f, acc, child), acc, param.children);"
+    )
   ) {
     syncIssues.push(
-      "Relude_Tree.foldLeft (.res.mjs) does not match modeled pre-fix implementation (update model.smt2!)"
+      "Relude_Tree.foldLeft (.res.mjs) does not match modeled fixed implementation (update model.smt2!)"
     );
   }
 
@@ -173,7 +173,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "src/Relude_Tree.{res,res.mjs} matches modeled pre-fix implementation"
+      ? "src/Relude_Tree.{res,res.mjs} matches modeled fixed implementation"
       : syncIssues.join("; ")
   );
 }

@@ -382,3 +382,20 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names and types are unchanged.
 - **Formal verification:** `node verification/io-nested-apply-rewrites/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-io-nested-apply-rewrites/SKILL.md`) and `node verification/io-parallel-error/verify.mjs` (16/16 checks, synced to `c330d6c`).
 - **Regression tests:** `__tests__/Relude_IO_test.res` (`IO parallel join & Apply error precedence regressions`, 5 new tests covering nested `Map`/`FlatMap`/`unsummonError`/`compose`).
+
+---
+
+### 22. `Relude_Tree.foldLeft`: Use pre-order traversal consistent with `foldRight`, `toNonEmptyList`, and `Traversable` (upstream bug fix)
+
+- **PR / Commits:** `fix/tree-fold-left-preorder` (`4bde60d`)
+- **Affected functions:**
+  - `Relude_Tree.foldLeft` and its `Foldable` / `FoldableExtensions` consumers (`Fold_Map`, `Fold_Map_Any`, `Fold_Map_Plus`, `toArray`, `find`, `findWithIndex`, `indexOf`, `indexOfBy`, `forEach`, `forEachWithIndex`, `intercalate`) ([src/Relude_Tree.res](src/Relude_Tree.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Tree.re:256-262` and `relude/__tests__/Relude_Tree_test.re:231-259`):**
+  - `foldLeft` folded `children` first and applied `f(acc, value)` last (post-order), while `foldRight`, `toNonEmptyList`, `toNonEmptyArray`, `toList`, and `Traversable.traverse` all used pre-order (root value first, then children left-to-right).
+  - Consequently, `Tree.toArray(t)` disagreed with `Tree.toList(t)` and `Tree.toNonEmptyArray(t)` on every non-singleton tree, `foldLeft` violated `Foldable` duality with `foldRight`, `Fold_Map` violated `Traversable`/`Foldable` consistency with `Traversable.traverse`, and `Fold_Map_Plus`/`find` visited children before the root.
+- **New behavior in this port:**
+  - `foldLeft` applies `let acc = f(init, value)` first and then folds `children` left-to-right with `acc`, matching the pre-order traversal of `foldRight`, `toNonEmptyList`, `toNonEmptyArray`, `toList`, and `Traversable.traverse`.
+  - `Tree.toList(t) == List.fromArray(Tree.toArray(t))`, `Foldable` duality holds, and `Fold_Map`/`Fold_Map_Any`/`Fold_Map_Plus` match `Traversable.traverse` order.
+- **Public signature impact:** None. Exported names and types (`let foldLeft: (('b, 'a) => 'b, 'b, t<'a>) => 'b`) are unchanged.
+- **Formal verification:** `node verification/tree-fold-left-preorder/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node; skill `.claude/skills/verify-tree-fold-left-preorder/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Tree_test.res` (updated `foldLeft`, `Fold_Map`, and `Fold_Map_Any` expectations to pre-order; added `toList and toArray match toNonEmptyList in pre-order` and `foldLeft and foldRight duality and Fold_Map_Plus root-first order`).

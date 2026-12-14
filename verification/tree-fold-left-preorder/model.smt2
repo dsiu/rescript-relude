@@ -1,5 +1,5 @@
-; Formal SMT-LIB2 model of Relude_Tree.foldLeft (pre-fix baseline)
-; Source (sync commit 1a42d09):
+; Formal SMT-LIB2 model of Relude_Tree.foldLeft
+; Source (sync commit 4bde60d):
 ;   - src/Relude_Tree.res:241-252 (compiled to src/Relude_Tree.res.mjs:232-240)
 ;   - src/Relude_Tree.res:254-274 (Foldable, Fold_Map, Fold_Map_Any, Fold_Map_Plus)
 ;
@@ -20,13 +20,13 @@
 (declare-fun rev (String) String)
 
 ; ============================================================================
-; Current (pre-fix) implementation at commit 1a42d09:
+; Fixed implementation (sync commit 4bde60d):
 ;
-;   foldLeft (post-order):
-;     let acc = children->Relude_List.foldLeft((acc, child) => foldLeft(f, acc, child), init, _)
-;     f(acc, value)
-;   Visits children left-to-right first, then root value last:
-;     children_order ++ value
+;   foldLeft (pre-order):
+;     let acc = f(init, value)
+;     children->Relude_List.foldLeft((acc, child) => foldLeft(f, acc, child), acc, _)
+;   Visits root value first, then children left-to-right:
+;     value ++ children_order
 ;
 ;   foldRight (pre-order):
 ;     let acc = children->Relude_List.foldRight((child, acc) => foldRight(f, acc, child), init, _)
@@ -42,7 +42,7 @@
 
 ; Visitation order of foldLeft on Node(v, [c1, c2]) where subtrees produce s1, s2:
 (define-fun fold_left_order ((v String) (s1 String) (s2 String)) String
-  (str.++ s1 s2 v))
+  (str.++ v s1 s2))
 
 ; Pre-order sequence produced by toList (via foldRight cons), toNonEmptyList,
 ; and Traversable.traverse:
