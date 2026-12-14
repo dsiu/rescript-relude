@@ -382,3 +382,22 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names and types are unchanged.
 - **Formal verification:** `node verification/io-nested-apply-rewrites/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-io-nested-apply-rewrites/SKILL.md`) and `node verification/io-parallel-error/verify.mjs` (16/16 checks, synced to `c330d6c`).
 - **Regression tests:** `__tests__/Relude_IO_test.res` (`IO parallel join & Apply error precedence regressions`, 5 new tests covering nested `Map`/`FlatMap`/`unsummonError`/`compose`).
+
+---
+
+### 22. `Relude_StateT.apply` & `Relude_RWST.applyWithAppendLog`: Sequential state threading via `M.flat_map` (upstream bug fix)
+
+- **PR / Commits:** `fix/statet-rwst-apply-state-threading` (`717f362`)
+- **Affected functions:**
+  - `Relude_StateT.WithMonad.apply` (and derived `State`, `WithState.Apply`, `Applicative`, `Monad`, `<*>`, `*>`, `<*`, `map2..5`, `tuple2..5`) ([src/Relude_StateT.res](src/Relude_StateT.res))
+  - `Relude_RWST.WithMonad.applyWithAppendLog` (and derived `WithEnvAndStateAndLog.Apply`, `Applicative`, `Monad`, `<*>`, `*>`, `<*`, `map2..5`, `tuple2..5`) ([src/Relude_RWST.res](src/Relude_RWST.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_StateT.re:86-99` and `relude/src/Relude_RWST.re:84-98`):**
+  - Both `StateT.WithMonad.apply` and `RWST.WithMonad.applyWithAppendLog` evaluated the function computation and argument computation on the same initial state `s`, combined them with `M.apply`, and discarded `_s1`.
+  - This silently lost left-hand state mutations under `<*>`, `*>`, `<*`, and `map2` (upstream `__tests__/Relude_StateT_test.re:94-104` even had `test("*> loses state")` asserting `Stack.push(1) *> Stack.push(2) *> Stack.push(3)` returned `(3, [3])` with a comment questioning whether this matched Haskell/PureScript), violated Applicative Interchange (`apply(u, pure(y)) != apply(pure(f => f(y)), u)`) and Monad-Apply coherence (`apply(ff, fa) != bind(ff, f => map(f, fa))`), produced stale logs in `RWST`, and eagerly invoked `fa` even when `ff` failed in `M`.
+- **New behavior in this port (matches Haskell `Control.Monad.Trans.State` / `RWS` & PureScript `StateT` / `RWST`):**
+  - `Relude_StateT.WithMonad.apply` sequences `sToMAToBS(s)` into `sToMAS(s1)` via `M.flat_map` and `M.map`, returning `(aToB(a), s2)`.
+  - `Relude_RWST.WithMonad.applyWithAppendLog` sequences `runAToB(r, s)` into `runA(r, s1)` via `M.flat_map` and `M.map`, returning `RWSResult(aToB(a), s2, appendLog(w1, w2))`.
+  - Restores Monad-Apply coherence, Applicative Interchange & Composition, sequential `*>`/`<*`/`map2` state threading, and inner-monad short-circuiting when `ff` fails in `M`.
+- **Public signature impact:** None. Exported module shapes, functor signatures, and `.res.mjs` exports are unchanged (verified via `npx rescript-tools doc`).
+- **Formal verification:** `node verification/statet-rwst-apply-state-threading/verify.mjs` (12/12 checks, Z3 `QF_UFLIA` + Node; skill `.claude/skills/verify-statet-rwst-apply-state-threading/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_StateT_test.res` (updated `*> threads state sequentially` + 3 new tests for `<*>`/`<*`/`map2`/Monad-Apply coherence, Applicative Interchange & Composition, and `StateT(Option)` short-circuiting) and `__tests__/Relude_RWST_test.res` (3 new tests for `apply`/`*>` state & log threading, Applicative Interchange & Composition, and `RWST(Option)` short-circuiting).

@@ -3,10 +3,10 @@
  * Formal verification suite for Relude_StateT.apply and Relude_RWST.applyWithAppendLog
  * sequential state threading, Applicative laws, and Monad-Apply coherence.
  *
- * Baseline commit: 1a42d09 (pre-fix baseline)
+ * Sync commit: 717f362 (fix(statet,rwst): thread state sequentially in StateT.apply and RWST.applyWithAppendLog)
  * Covers:
- *   - src/Relude_StateT.res:78-96 (compiled to src/Relude_StateT.res.mjs:80-94)
- *   - src/Relude_RWST.res:69-84 (compiled to src/Relude_RWST.res.mjs:58-74)
+ *   - src/Relude_StateT.res:78-86 (compiled to src/Relude_StateT.res.mjs:80-93)
+ *   - src/Relude_RWST.res:69-78 (compiled to src/Relude_RWST.res.mjs:58-75)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).
  * Exit code: 0 if all checks pass, 1 if any check fails.

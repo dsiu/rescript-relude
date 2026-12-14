@@ -1,9 +1,9 @@
 ; Formal SMT-LIB2 model of Relude_StateT.apply and Relude_RWST.applyWithAppendLog
 ; Source:
-;   - src/Relude_StateT.res:78-96 (baseline commit 1a42d09)
-;     Compiled JS: src/Relude_StateT.res.mjs:80-94
-;   - src/Relude_RWST.res:69-84 (baseline commit 1a42d09)
-;     Compiled JS: src/Relude_RWST.res.mjs:58-74
+;   - src/Relude_StateT.res:78-86 (sync commit 717f362)
+;     Compiled JS: src/Relude_StateT.res.mjs:80-93
+;   - src/Relude_RWST.res:69-78 (sync commit 717f362)
+;     Compiled JS: src/Relude_RWST.res.mjs:58-75
 ;
 ; Run with: z3 -smt2 verification/statet-rwst-apply-state-threading/model.smt2
 ;
@@ -31,19 +31,19 @@
 (set-logic QF_UFLIA)
 
 ; ============================================================================
-; Current Implementation Under Verification (baseline commit 1a42d09)
+; Current Implementation Under Verification (sync commit 717f362)
 ; ============================================================================
-; Pre-fix baseline:
-;   - Relude_StateT.apply evaluates sToMAToBS(s) and sToMAS(s) both on initial s,
-;     discarding _s1 (`false`).
-;   - Relude_RWST.applyWithAppendLog evaluates runAToB(r, s) and runA(r, s) both
-;     on initial s, discarding _s1 (`false`).
+; Fixed implementation:
+;   - Relude_StateT.apply sequences sToMAToBS(s) into sToMAS(s1) via M.flat_map
+;     and M.map (`true`).
+;   - Relude_RWST.applyWithAppendLog sequences runAToB(r, s) into runA(r, s1)
+;     via M.flat_map and M.map (`true`).
 
 (define-fun impl_statet_threads_state () Bool
-  false)
+  true)
 
 (define-fun impl_rwst_threads_state () Bool
-  false)
+  true)
 
 ; ============================================================================
 ; Uninterpreted Functions (arbitrary stateful / RWS computations & application)

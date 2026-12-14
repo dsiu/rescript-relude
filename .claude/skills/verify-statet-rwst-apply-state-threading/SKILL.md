@@ -7,7 +7,7 @@ description: "Formally verify Relude_StateT.apply and Relude_RWST.applyWithAppen
 
 ## Property & Harm
 
-- **Property:** Both `Relude_StateT.WithMonad(M).apply` (`src/Relude_StateT.res:78-96`) and `Relude_RWST.WithMonad(M).applyWithAppendLog` (`src/Relude_RWST.res:69-84`) must sequence the function computation `ff` before the argument computation `fa` via `M.flat_map` and `M.map`, threading the updated state `s1` from `ff` into `fa`:
+- **Property:** Both `Relude_StateT.WithMonad(M).apply` (`src/Relude_StateT.res:78-86`) and `Relude_RWST.WithMonad(M).applyWithAppendLog` (`src/Relude_RWST.res:69-78`) must sequence the function computation `ff` before the argument computation `fa` via `M.flat_map` and `M.map`, threading the updated state `s1` from `ff` into `fa`:
   1. **Monad-Apply coherence (`ap`):** `apply(ff, fa) == bind(ff, f => map(f, fa))` for all initial states `s`, reader environments `r`, and monoid logs `w`.
   2. **Applicative Interchange:** `apply(u, pure(y)) == apply(pure(f => f(y)), u)` — state mutations in `u` must be preserved on both sides.
   3. **Applicative Composition & Sequencing (`*>` / `<*` / `map2`):** `((pure(compose) <*> u) <*> v) <*> w == u <*> (v <*> w)`, and `u *> v *> w` threads `s -> s1 -> s2 -> s3`.
@@ -16,12 +16,12 @@ description: "Formally verify Relude_StateT.apply and Relude_RWST.applyWithAppen
 
 ## Coverage and Sync Commit
 
-- **Baseline commit (pre-fix):** `1a42d09` (`docs: update PROGRESS.md after merging Tier 1 PRs #18-#24`)
+- **Sync commit:** `717f362` (`fix(statet,rwst): thread state sequentially in StateT.apply and RWST.applyWithAppendLog`)
 - **Covered source files and functions:**
   - `src/Relude_StateT.res` (compiled to `src/Relude_StateT.res.mjs`):
-    - `WithMonad.apply` (`src/Relude_StateT.res:78-96`, compiled to `src/Relude_StateT.res.mjs:80-94`)
+    - `WithMonad.apply` (`src/Relude_StateT.res:78-86`, compiled to `src/Relude_StateT.res.mjs:80-93`)
   - `src/Relude_RWST.res` (compiled to `src/Relude_RWST.res.mjs`):
-    - `WithMonad.applyWithAppendLog` (`src/Relude_RWST.res:69-84`, compiled to `src/Relude_RWST.res.mjs:58-74`)
+    - `WithMonad.applyWithAppendLog` (`src/Relude_RWST.res:69-78`, compiled to `src/Relude_RWST.res.mjs:58-75`)
 - **Verification artifacts:**
   - `verification/statet-rwst-apply-state-threading/model.smt2` — Z3 SMT-LIB2 (`QF_UFLIA`) proofs for `StateT` and `RWST` Monad-Apply coherence, Applicative Interchange, Composition & sequencing, and inner-monad short-circuiting
   - `verification/statet-rwst-apply-state-threading/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, 6 Z3 `QF_UFLIA` checks, and 5 real-code runtime checks against compiled `src/Relude_StateT.res.mjs` and `src/Relude_RWST.res.mjs`)
@@ -31,10 +31,10 @@ description: "Formally verify Relude_StateT.apply and Relude_RWST.applyWithAppen
 Run:
 
 ```bash
-git diff 1a42d09 -- src/Relude_StateT.res src/Relude_RWST.res
+git diff 717f362 -- src/Relude_StateT.res src/Relude_RWST.res
 ```
 
-If the diff touches `apply` or `applyWithAppendLog`, run Step 2.
+If the diff touches `apply` or `applyWithAppendLog`, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
 
 ## Step 2: Rebuild and Run the Verification
 
@@ -50,17 +50,21 @@ Requirements: `z3` and `node`. Runtime is under 1 second.
 
 The suite runs 12 checks and exits `0` only when all 12 pass, or `1` when any check fails.
 
-### Baseline at commit `1a42d09` (0 PASS, 12 FAIL — pre-fix red baseline)
+### Baseline at sync commit `717f362` (12 PASS, 0 FAIL)
 
-All 12 checks fail against the pre-fix implementation:
-1. `code_to_model_sync` — confirms pre-fix `StateT.apply` and `RWST.applyWithAppendLog` use `M.apply` and discard `_s1`.
-2. `z3:statet_monad_apply_coherence` (`sat`) — counterexample: `apply` discards `u_state(s)`.
-3. `z3:statet_applicative_interchange` (`sat`) — counterexample: `apply(u, pure(y))` returns `s` instead of `u_state(s)`.
-4. `z3:statet_applicative_composition_and_sequencing` (`sat`) — counterexample: intermediate state mutations lost.
-5. `z3:rwst_monad_apply_coherence` (`sat`) — counterexample: `applyWithAppendLog` discards `ru_state(r, s)`.
-6. `z3:rwst_applicative_interchange_and_composition` (`sat`) — counterexample: RWST Interchange/Composition loses state and logs stale state.
-7. `z3:inner_monad_short_circuit_coherence` (`sat`) — counterexample: `fa` invoked even when `ff` fails in `M`.
-8–12. All 5 `real_*` checks fail against compiled `src/Relude_StateT.res.mjs` and `src/Relude_RWST.res.mjs`.
+**All 12 checks pass (12 PASS, 0 FAIL):**
+1. `code_to_model_sync` — confirms `Relude_StateT.apply` and `Relude_RWST.applyWithAppendLog` (`.res` & `.res.mjs`) sequence via `M.flat_map` + `M.map` without calling `M.apply` or discarding `_s1`.
+2. `z3:statet_monad_apply_coherence` (`unsat`) — proved for all states and arbitrary `StateT` computations: `apply(u, v) == bind(u, f => map(f, v))`.
+3. `z3:statet_applicative_interchange` (`unsat`) — proved for all states, arbitrary `u`, and `y`: `apply(u, pure(y)) == apply(pure(f => f(y)), u)`.
+4. `z3:statet_applicative_composition_and_sequencing` (`unsat`) — proved for all states and arbitrary `u`, `v`, `w`: Composition and `u *> v *> w` thread `s -> s1 -> s2 -> s3`.
+5. `z3:rwst_monad_apply_coherence` (`unsat`) — proved for all envs, states, and arbitrary `RWST` computations: `applyWithAppendLog == bindWithAppendLog(f => map(f, _))`.
+6. `z3:rwst_applicative_interchange_and_composition` (`unsat`) — proved for all envs, states, arbitrary `ru`, `rv`, `rw`, and Monoid logs: Interchange and Composition hold.
+7. `z3:inner_monad_short_circuit_coherence` (`unsat`) — proved for both `StateT` and `RWST`: failing `ff` in `M` never invokes `fa`.
+8. `real_statet_sequencing_and_monad_coherence` — `*>`, `<*`, `map2`, and Monad-Apply coherence all thread state sequentially.
+9. `real_statet_applicative_laws` — Identity, Homomorphism, Interchange, and Composition hold across all test states.
+10. `real_statet_inner_monad_short_circuit` — `StateT(Option)` short-circuits `fa` on `None` (0 calls) and passes `s1` on `Some`.
+11. `real_rwst_state_log_threading_and_coherence` — `RWST` `apply`, `*>`, and Monad-Apply coherence thread state, env, and logs sequentially.
+12. `real_rwst_applicative_laws_and_short_circuit` — `RWST` Interchange, Composition, and `Option` short-circuiting all hold.
 
 ## Step 4: Update Verification and Move the Sync Commit
 
