@@ -1,10 +1,10 @@
 ; Formal Z3 SMT-LIB2 model for Relude_Ior.bind and Relude_Ior.WithThats.Monad.flat_map
 ;
-; Sync commit: pre-fix baseline
+; Sync commit: f7d615e (fix(ior): preserve and append That values in WithThats.Monad.flat_map)
 ; Covers:
-;   - src/Relude_Ior.res:252-262 (bind, flatMap)
-;   - src/Relude_Ior.res:395-400 (WithThats.Monad.flat_map, WithThats.bind)
-;   - src/Relude_Ior.res:227-242, 381-384 (applyWithAppendThats / WithThats.Apply.apply)
+;   - src/Relude_Ior.res:252-267 (bind, flatMap)
+;   - src/Relude_Ior.res:400-416 (WithThats.Monad.flat_map, WithThats.bind)
+;   - src/Relude_Ior.res:227-242, 386-389 (applyWithAppendThats / WithThats.Apply.apply)
 ;
 ; Models Relude_Ior.t<Int, String> with String concatenation (str.++) as the free
 ; associative non-commutative Semigroup for Thats.append, proving universal
@@ -36,8 +36,8 @@
 ;     false => pre-fix: WithThats.Monad.flat_map = bind (drops b1)
 ;     true  => fixed:   WithThats.Monad.flat_map preserves b1 on This and appends via Thats.append on That/Both
 ; ---------------------------------------------------------------------------
-(define-fun impl_top_bind_preserves_that () Bool false)
-(define-fun impl_with_thats_appends () Bool false)
+(define-fun impl_top_bind_preserves_that () Bool true)
+(define-fun impl_with_thats_appends () Bool true)
 
 ; ---------------------------------------------------------------------------
 ; Core operations

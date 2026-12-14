@@ -382,3 +382,24 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names and types are unchanged.
 - **Formal verification:** `node verification/io-nested-apply-rewrites/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-io-nested-apply-rewrites/SKILL.md`) and `node verification/io-parallel-error/verify.mjs` (16/16 checks, synced to `c330d6c`).
 - **Regression tests:** `__tests__/Relude_IO_test.res` (`IO parallel join & Apply error precedence regressions`, 5 new tests covering nested `Map`/`FlatMap`/`unsummonError`/`compose`).
+
+---
+
+### 22. `Relude_Ior.bind` & `Relude_Ior.WithThats.Monad.flat_map`: Preserve and append `That` values on `Both` (upstream bug fix)
+
+- **PR / Commits:** `fix/ior-monad-preserve-that` (`f7d615e`)
+- **Affected functions:**
+  - `Relude_Ior.bind`, `Relude_Ior.flatMap` ([src/Relude_Ior.res](src/Relude_Ior.res))
+  - `Relude_Ior.WithThats.Monad.flat_map`, `Relude_Ior.WithThats.bind`, and inherited `MonadExtensions` / `Infix` (`flatMap`, `flatten`, `composeKleisli`, `>>=`, `=<<`, etc.) ([src/Relude_Ior.res](src/Relude_Ior.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Ior.re:270-276, 411-415`):**
+  - Top-level `bind` matched `| Both(a, _) => f(a)`, silently discarding the `That` warning payload whenever a `Both` value was bound, and `WithThats.Monad` directly aliased `let flat_map = bind` without using `Thats.append`.
+  - Consequently, `bind(Both(a, w), pure)` returned `This(a)` instead of `Both(a, w)` (violating Monad Right Identity), and `WithThats.Monad.flat_map` disagreed with `WithThats.Apply.apply` on all `Both(f, b1)` function values (violating Monad-Apply coherence).
+- **New behavior in this port:**
+  - `WithThats.Monad.flat_map` matches `Both(a, b1)` exhaustively on `f(a)`:
+    - `This(a2) => Both(a2, b1)` (preserves `b1`)
+    - `That(b2) => That(Thats.append(b1, b2))` (combines `b1` and `b2` via `Thats.append`)
+    - `Both(a2, b2) => Both(a2, Thats.append(b1, b2))` (combines `b1` and `b2` via `Thats.append`)
+  - Top-level `Relude_Ior.bind` (which retains its unparameterized signature `(t<'a, 'b>, 'a => t<'c, 'b>) => t<'c, 'b>`) preserves `b1` when `f(a)` returns `This(a2)` and returns `f(a)` on `That`/`Both` (equivalent to the associative `Last` semigroup), satisfying Left Identity, Right Identity, and Associativity.
+- **Public signature impact:** None. Exported names, functor shapes, `rescript-tools doc` signatures, and `.res.mjs` exports are unchanged.
+- **Formal verification:** `node verification/ior-monad-preserve-that/verify.mjs` (11/11 checks, quantifier-free Z3 ADT + `String`/`str.++` semigroup proofs + Node runtime suites; skill `.claude/skills/verify-ior-monad-preserve-that/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Ior_test.res` (updated `bind` / `flatMap` `Both` expectations from `This(2)` to `Both(2, "Warning")`, plus 4 new tests covering top-level Right Identity & Associativity, `WithThats` `Both` preservation/append, Monad laws, and Monad-Apply coherence).

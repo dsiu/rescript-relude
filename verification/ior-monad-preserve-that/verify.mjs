@@ -2,10 +2,10 @@
 /**
  * Formal verification suite for Relude_Ior.bind and Relude_Ior.WithThats.Monad.flat_map.
  *
- * Sync commit: pre-fix baseline
+ * Sync commit: f7d615e (fix(ior): preserve and append That values in WithThats.Monad.flat_map)
  * Covers:
- *   - src/Relude_Ior.res:252-262 (bind, flatMap)
- *   - src/Relude_Ior.res:395-400 (WithThats.Monad.flat_map, WithThats.bind)
+ *   - src/Relude_Ior.res:252-267 (bind, flatMap)
+ *   - src/Relude_Ior.res:400-416 (WithThats.Monad.flat_map, WithThats.bind)
  *   - src/Relude_Ior.res.mjs (compiled JS output)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).
