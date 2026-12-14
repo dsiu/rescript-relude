@@ -1,6 +1,6 @@
-; Formal SMT-LIB2 model of Relude_Float.toPrecision (pre-fix baseline)
-; Source: src/Relude_Float.res:241-245 (baseline commit 1a42d09)
-; Compiled JS: src/Relude_Float.res.mjs:153-157
+; Formal SMT-LIB2 model of Relude_Float.toPrecision (post-fix)
+; Source: src/Relude_Float.res:241-287 (sync commit f8dc99c)
+; Compiled JS: src/Relude_Float.res.mjs:153-196
 ;
 ; Run with: z3 -smt2 verification/float-to-precision-overflow/model.smt2
 ;
@@ -24,37 +24,57 @@
 (define-fun FP_NAN () Float64 (_ NaN 11 53))
 
 (define-fun FP_100 () Float64 (fp #b0 #b10000000101 #x9000000000000))      ; 100.0 = 10^2
-(define-fun FP_1E_M6 () Float64 (fp #b0 #b01111101011 #x0c6f7a0b5ed8d))    ; 1e-6  = 10^-6
+(define-fun FP_1E6 () Float64 (fp #b0 #b10000010010 #xe848000000000))      ; 1e6   = 10^6
+(define-fun FP_1E162 () Float64 (fp #b0 #b11000011001 #x1c835bd3f7d78))    ; 1e162 = 10^162
+(define-fun FP_1E147 () Float64 (fp #b0 #b10111100111 #x405552d60dbd6))    ; 1e147 = 10^147
+(define-fun FP_2_52 () Float64 (fp #b0 #b10000110011 #x0000000000000))     ; 4503599627370496.0 = 2^52
 
 (define-fun is_finite ((x Float64)) Bool
   (and (not (fp.isNaN x)) (not (fp.isInfinite x))))
 
 ; ============================================================================
-; Baseline implementation from src/Relude_Float.res:241-245
-;   let toPrecision = (~decimals, num) => {
-;     let pow = Math.pow(10.0, ~exp=fromInt(decimals))
-;     let multiplied = num >= 0.0 ? floor(pow *. num) : ceil(pow *. num)
-;     multiplied /. pow
-;   }
+; Modeled implementation from src/Relude_Float.res:241-287 (commit f8dc99c)
+;   - Non-finite or == 0.0: returns num unchanged
+;   - d == 0: Math.trunc(num) = fp.roundToIntegral RTZ num
+;   - 1 <= d <= 308: factor = 10^d; if !isFinite(num*factor) || |num*factor| >= 2^52 then num else trunc(num*factor)/factor
+;   - 309 <= d <= 324: two-step factor1=10^162, factor2=10^(d-162); same guard, else trunc(scaled)/factor2/factor1
+;   - d > 324: returns num
+;   - d <= -309: num >= 0.0 ? +0.0 : -0.0
+;   - -308 <= d <= -1: scale = 10^(-d); scaled = num/scale; if |scaled| >= 2^52 then num else trunc(scaled)*scale
 ; ============================================================================
 
-(define-fun relude_to_precision_with_pow ((pow Float64) (num Float64)) Float64
-  (let ((prod (fp.mul RNE pow num)))
-    (let ((multiplied
-            (ite (fp.geq num FP_ZERO)
-              (fp.roundToIntegral RTN prod)
-              (fp.roundToIntegral RTP prod))))
-      (fp.div RNE multiplied pow))))
+; decimals = 309 (309 <= d <= 324 two-step scaling: 10^162 * 10^147)
+(define-fun to_prec_d309 ((num Float64)) Float64
+  (ite (or (not (is_finite num)) (fp.eq num FP_ZERO))
+    num
+    (let ((scaled (fp.mul RNE (fp.mul RNE num FP_1E162) FP_1E147)))
+      (ite (or (not (is_finite scaled)) (fp.geq (fp.abs scaled) FP_2_52))
+        num
+        (fp.div RNE (fp.div RNE (fp.roundToIntegral RTZ scaled) FP_1E147) FP_1E162)))))
 
-; Instantiations for key decimal scales:
-;   decimals = 309  => Math.pow(10.0, 309)  = +Infinity
-;   decimals = -324 => Math.pow(10.0, -324) = +0.0
-;   decimals = 2    => Math.pow(10.0, 2)    = 100.0
-;   decimals = -6   => Math.pow(10.0, -6)   = 1e-6
-(define-fun to_prec_d309  ((num Float64)) Float64 (relude_to_precision_with_pow FP_POS_INF num))
-(define-fun to_prec_dm324 ((num Float64)) Float64 (relude_to_precision_with_pow FP_ZERO num))
-(define-fun to_prec_d2    ((num Float64)) Float64 (relude_to_precision_with_pow FP_100 num))
-(define-fun to_prec_dm6   ((num Float64)) Float64 (relude_to_precision_with_pow FP_1E_M6 num))
+; decimals = -324 (d <= -309)
+(define-fun to_prec_dm324 ((num Float64)) Float64
+  (ite (or (not (is_finite num)) (fp.eq num FP_ZERO))
+    num
+    (ite (fp.geq num FP_ZERO) FP_ZERO FP_NEG_ZERO)))
+
+; decimals = 2 (1 <= d <= 308, factor = 100.0)
+(define-fun to_prec_d2 ((num Float64)) Float64
+  (ite (or (not (is_finite num)) (fp.eq num FP_ZERO))
+    num
+    (let ((scaled (fp.mul RNE num FP_100)))
+      (ite (or (not (is_finite scaled)) (fp.geq (fp.abs scaled) FP_2_52))
+        num
+        (fp.div RNE (fp.roundToIntegral RTZ scaled) FP_100)))))
+
+; decimals = -6 (-308 <= d <= -1, scale = 1e6)
+(define-fun to_prec_dm6 ((num Float64)) Float64
+  (ite (or (not (is_finite num)) (fp.eq num FP_ZERO))
+    num
+    (let ((scaled (fp.div RNE num FP_1E6)))
+      (ite (fp.geq (fp.abs scaled) FP_2_52)
+        num
+        (fp.mul RNE (fp.roundToIntegral RTZ scaled) FP_1E6)))))
 
 ; ============================================================================
 ; Check 1: pow_overflow_returns_finite

@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_Float.toPrecision overflow/underflow safety.
  *
- * Sync commit: 1a42d09 (pre-fix baseline)
- * Covers: src/Relude_Float.res:241-245
- *         (compiled to src/Relude_Float.res.mjs:153-157)
+ * Sync commit: f8dc99c (fix(float): prevent overflow and underflow to NaN/Infinity in toPrecision)
+ * Covers: src/Relude_Float.res:241-287
+ *         (compiled to src/Relude_Float.res.mjs:153-196)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled Relude_Float.res.mjs).
  * Exit code: 0 if all checks pass, 1 if any check fails (including known baseline findings).
@@ -50,19 +50,28 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("toPrecision export is missing or not a function");
   }
 
-  const resMatch = resSrc.match(/let toPrecision = \(~decimals, num\) => \{[\s\S]*?\n\}/);
+  const resMatch = resSrc.match(/let toPrecision = \(~decimals, num\) =>[\s\S]*?\n  \}/);
   if (!resMatch) {
     syncIssues.push("toPrecision not found in src/Relude_Float.res");
   } else {
     const fn = resMatch[0];
-    if (!fn.includes("let pow = Math.pow(10.0, ~exp=fromInt(decimals))")) {
-      syncIssues.push("src/Relude_Float.res `toPrecision` no longer computes unguarded `Math.pow(10.0, ~exp=fromInt(decimals))`");
+    if (!fn.includes("switch !Float.isFinite(num) || num == 0.0")) {
+      syncIssues.push("src/Relude_Float.res `toPrecision` missing non-finite/zero guard");
     }
-    if (!fn.includes("let multiplied = num >= 0.0 ? floor(pow *. num) : ceil(pow *. num)")) {
-      syncIssues.push("src/Relude_Float.res `toPrecision` no longer computes unguarded `pow *. num`");
+    if (!fn.includes("let maxFractionalFloat = 4503599627370496.0")) {
+      syncIssues.push("src/Relude_Float.res `toPrecision` missing 2^52 maxFractionalFloat guard");
     }
-    if (!fn.includes("multiplied /. pow")) {
-      syncIssues.push("src/Relude_Float.res `toPrecision` no longer divides `multiplied /. pow`");
+    if (!fn.includes("switch d > 324") || !fn.includes("switch d <= 308")) {
+      syncIssues.push("src/Relude_Float.res `toPrecision` missing positive decimal overflow regime dispatch");
+    }
+    if (!fn.includes("switch d <= -309")) {
+      syncIssues.push("src/Relude_Float.res `toPrecision` missing negative decimal underflow guard (d <= -309)");
+    }
+    if (!fn.includes("Math.trunc(scaled) /. factor2 /. factor1")) {
+      syncIssues.push("src/Relude_Float.res `toPrecision` missing two-step 309..324 rescaling");
+    }
+    if (!fn.includes("Math.trunc(scaled) *. scale")) {
+      syncIssues.push("src/Relude_Float.res `toPrecision` missing negative-decimal scale multiplication");
     }
   }
 
@@ -71,11 +80,17 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("toPrecision not found in src/Relude_Float.res.mjs");
   } else {
     const fn = mjsMatch[0];
-    if (!fn.includes("let pow = Math.pow(10.0, decimals);")) {
-      syncIssues.push("src/Relude_Float.res.mjs `toPrecision` body drifted from baseline model");
+    if (!fn.includes("if (!isFinite(num) || num === 0.0)")) {
+      syncIssues.push("src/Relude_Float.res.mjs `toPrecision` missing non-finite/zero guard");
     }
-    if (!fn.includes("return multiplied / pow;")) {
-      syncIssues.push("src/Relude_Float.res.mjs `toPrecision` division drifted from baseline model");
+    if (!fn.includes("Math.pow(10.0, 162.0)")) {
+      syncIssues.push("src/Relude_Float.res.mjs `toPrecision` missing two-step 10^162 factor");
+    }
+    if (!fn.includes("if (decimals <= -309)")) {
+      syncIssues.push("src/Relude_Float.res.mjs `toPrecision` missing decimals <= -309 guard");
+    }
+    if (!fn.includes("4503599627370496.0")) {
+      syncIssues.push("src/Relude_Float.res.mjs `toPrecision` missing 2^52 guard");
     }
   }
 
@@ -84,7 +99,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "src/Relude_Float.res and .res.mjs match modeled baseline toPrecision"
+      ? "src/Relude_Float.res and .res.mjs match modeled post-fix toPrecision"
       : syncIssues.join("; ")
   );
 }

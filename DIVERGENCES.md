@@ -382,3 +382,28 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names and types are unchanged.
 - **Formal verification:** `node verification/io-nested-apply-rewrites/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node; skill `.claude/skills/verify-io-nested-apply-rewrites/SKILL.md`) and `node verification/io-parallel-error/verify.mjs` (16/16 checks, synced to `c330d6c`).
 - **Regression tests:** `__tests__/Relude_IO_test.res` (`IO parallel join & Apply error precedence regressions`, 5 new tests covering nested `Map`/`FlatMap`/`unsummonError`/`compose`).
+
+---
+
+### 22. `Relude_Float.toPrecision`: Prevent overflow/underflow to `NaN` and `±Infinity` (upstream bug fix)
+
+- **PR / Commits:** `fix/float-to-precision-overflow` (`f8dc99c`)
+- **Affected function:**
+  - `Relude_Float.toPrecision` ([src/Relude_Float.res](src/Relude_Float.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Float.re:243-247`):**
+  - Computed `pow = 10.0 ** fromInt(decimals)` (`Math.pow(10.0, ~exp=fromInt(decimals))`) and `multiplied /. pow` without bounds guards:
+    - For `decimals >= 309`, `pow` overflowed to `Infinity`, yielding `Infinity / Infinity == NaN` for every finite float (and `NaN` for `0.0` and `±Infinity`).
+    - For `decimals <= -324`, `pow` underflowed to `0.0`, yielding `0.0 / 0.0 == NaN` for every finite float (and `NaN` for `0.0` and `±Infinity`).
+    - For large finite floats with positive `decimals` (e.g., `toPrecision(~decimals=2, 1e307)`), `pow *. num` overflowed to `±Infinity`, returning `±Infinity` instead of `num`.
+    - For `decimals = -308`, `Math.pow(10.0, -308)` was subnormal and rounded slightly down, so `toPrecision(~decimals=-308, 1e308)` returned `0.0` instead of `1e308`.
+- **New behavior in this port:**
+  - Preserves non-finite inputs (`NaN`, `+Infinity`, `-Infinity`) and signed zeros (`+0.0`, `-0.0`) unchanged across all `decimals`.
+  - For `decimals == 0`, returns `Math.trunc(num)`.
+  - For `decimals > 324`, returns `num` (since `10^(-decimals) < 0.5 * Number.MIN_VALUE <= 0.5 * ulp(num)` for every binary64 float).
+  - For `1 <= decimals <= 308`, computes `scaled = num *. factor` and returns `num` if `!Float.isFinite(scaled) || Math.abs(scaled) >= 2^52`, else `Math.trunc(scaled) /. factor`.
+  - For `309 <= decimals <= 324`, splits `10^d` into `10^162` and `10^(d - 162)` so neither power overflows, handling subnormals accurately (e.g., `toPrecision(~decimals=312, 1.2345e-310) == 1.23e-310`, `toPrecision(~decimals=310, 1e-320) == 0.0`).
+  - For `decimals <= -309`, returns `0.0` (for `num >= 0.0`) or `-0.0` (for `num < 0.0`) without negating `decimals` (safe for `Int.bottom`).
+  - For `-308 <= decimals <= -1`, divides by normal `scale = 10^(-decimals)`, returning `num` if `Math.abs(num /. scale) >= 2^52` (preventing `Number.MAX_VALUE` overflow and rounding drift), else `Math.trunc(num /. scale) *. scale`.
+- **Public signature impact:** None. Exported name and type (`let toPrecision: (~decimals: int, float) => float`) are unchanged.
+- **Formal verification:** `node verification/float-to-precision-overflow/verify.mjs` (11/11 checks, Z3 `QF_FP` + Node; skill `.claude/skills/verify-float-to-precision-overflow/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Float_test.res` (`toPrecision (large positive decimals and intermediate product overflow)`, `toPrecision (large negative decimals and underflow)`, and `toPrecision (non-finite inputs and signed zero)`).
