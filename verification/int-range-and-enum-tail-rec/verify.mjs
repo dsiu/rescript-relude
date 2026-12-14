@@ -4,9 +4,9 @@
  * Relude_Extensions_Enum (fromToAsList, upFromAsList, upFromIncludingAsList,
  * downFromAsList, downFromIncludingAsList).
  *
- * Sync commit: 1a42d09 (pre-fix baseline)
- * Covers: src/Relude_Int.res:89-111
- *         src/extensions/Relude_Extensions_Enum.res:1-88
+ * Sync commit: 14adf7f (fix(int,enum): make range and enum list/array builders tail-recursive and O(n))
+ * Covers: src/Relude_Int.res:89-119
+ *         src/extensions/Relude_Extensions_Enum.res:1-98
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs).
  * Exit code: 0 if all checks pass, 1 if any check fails (including known baseline findings).
@@ -76,7 +76,7 @@ function makeIntEnum(lo, hi) {
 }
 
 // ============================================================================
-// 1. Code-to-model sync check (pre-fix baseline at 1a42d09)
+// 1. Code-to-model sync check (post-fix at 14adf7f)
 // ============================================================================
 console.log("=== 1. Code-to-Model Sync Check ===");
 {
@@ -97,32 +97,37 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("Relude_Extensions_Enum.EnumExtensions export missing");
   }
 
-  // Baseline expects non-tail-rec rangeAsList & rangeAsArray in Relude_Int.res/.mjs
-  if (!intRes.includes("list{start, ...rangeAsList(start + 1, end_)}")) {
-    syncIssues.push("Relude_Int.res rangeAsList no longer matches pre-fix recursive body");
+  // Post-fix rangeAsList: tail-recursive backward loop from end_ - 1 stopping when current <= start
+  if (!intRes.includes("go(list{}, end_ - 1)") || !intRes.includes("if current <= start")) {
+    syncIssues.push("Relude_Int.res rangeAsList missing backward tail-recursive loop");
   }
-  if (!intRes.includes("Relude_Array_Instances.concat([start], rangeAsArray(start + 1, end_))")) {
-    syncIssues.push("Relude_Int.res rangeAsArray no longer matches pre-fix recursive concat body");
+  if (!intRes.includes("Array.fromInitializer(~length=end_ - start, i => start + i)")) {
+    syncIssues.push("Relude_Int.res rangeAsArray missing Array.fromInitializer O(n) builder");
   }
-  if (!intMjs.includes("tl: rangeAsList(start + 1 | 0, end_)")) {
-    syncIssues.push("Relude_Int.res.mjs rangeAsList no longer matches pre-fix recursive call");
+  const intMjsRangeList = intMjs.match(/function rangeAsList\(start, end_\)[\s\S]*?\n\}/);
+  if (!intMjsRangeList || !intMjsRangeList[0].includes("while (true)")) {
+    syncIssues.push("Relude_Int.res.mjs rangeAsList is not compiled to a while (true) loop");
   }
-  if (!intMjs.includes("Relude_Array_Instances.concat([start], rangeAsArray(start + 1 | 0, end_))")) {
-    syncIssues.push("Relude_Int.res.mjs rangeAsArray no longer matches pre-fix recursive concat call");
+  if (!intMjs.includes("Stdlib_Array.fromInitializer(end_ - start | 0, i => start + i | 0)")) {
+    syncIssues.push("Relude_Int.res.mjs rangeAsArray missing Stdlib_Array.fromInitializer");
   }
 
-  // Baseline expects listAppend in all 5 EnumExtensions functions
-  const listAppendCallsRes = (enumRes.match(/listAppend\(current, acc\)/g) || []).length;
-  if (listAppendCallsRes !== 13) {
-    syncIssues.push(
-      `Relude_Extensions_Enum.res expected 13 listAppend(current, acc) calls in baseline, found ${listAppendCallsRes}`
-    );
+  // Post-fix EnumExtensions: O(1) prepend + List.reverse, zero listAppend calls in functor body
+  const enumListAppendRes = (enumRes.match(/listAppend\(current, acc\)/g) || []).length;
+  if (enumListAppendRes !== 0) {
+    syncIssues.push(`Relude_Extensions_Enum.res still has ${enumListAppendRes} listAppend(current, acc) calls`);
   }
-  const listAppendCallsMjs = (enumMjs.match(/listAppend\(current, acc\)/g) || []).length;
-  if (listAppendCallsMjs !== 13) {
-    syncIssues.push(
-      `Relude_Extensions_Enum.res.mjs expected 13 listAppend(current, acc) calls in baseline, found ${listAppendCallsMjs}`
-    );
+  const enumReverseRes = (enumRes.match(/List\.reverse\(nextAcc\)/g) || []).length;
+  if (enumReverseRes !== 7) {
+    syncIssues.push(`Relude_Extensions_Enum.res expected 7 List.reverse(nextAcc) calls, found ${enumReverseRes}`);
+  }
+  const enumListAppendMjs = (enumMjs.match(/listAppend\(current, acc\)/g) || []).length;
+  if (enumListAppendMjs !== 0) {
+    syncIssues.push(`Relude_Extensions_Enum.res.mjs still has ${enumListAppendMjs} listAppend(current, acc) calls`);
+  }
+  const enumReverseMjs = (enumMjs.match(/Stdlib_List\.reverse\(nextAcc\)/g) || []).length;
+  if (enumReverseMjs !== 7) {
+    syncIssues.push(`Relude_Extensions_Enum.res.mjs expected 7 Stdlib_List.reverse(nextAcc) calls, found ${enumReverseMjs}`);
   }
 
   record(
@@ -130,7 +135,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "Relude_Int and Relude_Extensions_Enum (.res and .res.mjs) match modeled baseline structure"
+      ? "Relude_Int and Relude_Extensions_Enum (.res and .res.mjs) match modeled tail-recursive O(n) structure"
       : syncIssues.join("; ")
   );
 }

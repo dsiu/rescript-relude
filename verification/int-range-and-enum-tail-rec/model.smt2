@@ -1,7 +1,7 @@
 ; Formal SMT-LIB2 model of Relude_Int.rangeAsList / rangeAsArray and Relude_Extensions_Enum
-; Source: src/Relude_Int.res:89-111, src/extensions/Relude_Extensions_Enum.res:1-88
-;         (sync commit 1a42d09 — pre-fix baseline)
-; Compiled JS: src/Relude_Int.res.mjs:59-76, src/extensions/Relude_Extensions_Enum.res.mjs:6-119
+; Source: src/Relude_Int.res:89-119, src/extensions/Relude_Extensions_Enum.res:1-98
+;         (sync commit 14adf7f — fix(int,enum): make range and enum list/array builders tail-recursive and O(n))
+; Compiled JS: src/Relude_Int.res.mjs:59-87, src/extensions/Relude_Extensions_Enum.res.mjs:6-139
 ;
 ; Run with: z3 -smt2 verification/int-range-and-enum-tail-rec/model.smt2
 ;
@@ -28,37 +28,37 @@
   (ite (>= start end_) 0 (- end_ start)))
 
 ; ============================================================================
-; Modeled pre-fix implementation (sync commit 1a42d09)
+; Modeled post-fix implementation (sync commit 14adf7f)
 ;
 ; 1. Relude_Int.rangeAsList(start, end_):
-;    Non-tail-recursive: `list{start, ...rangeAsList(start + 1, end_)}`
-;    => call stack depth = range_len(start, end_) + 1
+;    Tail-recursive backward loop from `end_ - 1` down to `start`, stopping
+;    when `current <= start` before decrementing (compiled to JS `while (true)`):
+;    => call stack depth = 1  (O(1) stack, single-pass O(n) cons allocations)
 ;
 ; 2. Relude_Int.rangeAsArray(start, end_):
-;    Non-tail-recursive + repeated concat:
-;    `Relude_Array_Instances.concat([start], rangeAsArray(start + 1, end_))`
-;    => call stack depth = n + 1
-;    => total element copies = n * (n + 1) / 2  (2 * work = n * (n + 1))
+;    `if start >= end_ { [] } else { Array.fromInitializer(~length=end_ - start, i => start + i) }`
+;    => call stack depth = 1  (O(1) stack)
+;    => total element writes = n  (2 * work = 2 * n, linear O(n))
 ;
 ; 3. Relude_Extensions_Enum (fromToAsList, upFromAsList, upFromIncludingAsList,
 ;    downFromAsList, downFromIncludingAsList):
-;    Tail-recursive `go` loop calling `listAppend(current, acc)` =
-;    `List.concat(acc, list{current})` on each of n elements:
-;    => step k copies k existing cons cells + allocates 1 new cell
-;    => total cons-cell allocations = n * (n + 1) / 2  (2 * work = n * (n + 1))
+;    Tail-recursive `go` loop prepending `let nextAcc = list{current, ...acc}`
+;    and calling `List.reverse(nextAcc)` once on termination:
+;    => n cons allocations in loop + n cons allocations in List.reverse = 2 * n
+;    => 2 * work = 4 * n  (linear O(n))
 ; ============================================================================
 
 (define-fun range_as_list_stack_depth ((start Int) (end_ Int)) Int
-  (+ (range_len start end_) 1))
+  1)
 
 (define-fun range_as_array_stack_depth ((n Int)) Int
-  (+ n 1))
+  1)
 
 (define-fun range_as_array_work_x2 ((n Int)) Int
-  (* n (+ n 1)))
+  (* 2 n))
 
 (define-fun enum_list_work_x2 ((n Int)) Int
-  (* n (+ n 1)))
+  (* 4 n))
 
 ; ============================================================================
 ; Check 1: range_as_list_stack_o1
