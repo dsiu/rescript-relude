@@ -246,7 +246,32 @@ until it fails to parse. If any part of the provided string is not a valid
   Int.fromString(\"3dozen\") == None;
 ]}
 ")
-let fromString: string => option<int> = Int.fromString(_)
+let fromString: string => option<int> = {
+  let decimalIntRegex = %re("/^[+-]?[0-9]+$/")
+  let hexIntRegex = %re("/^[+-]?0[xX][0-9a-fA-F]+$/")
+  let octalIntRegex = %re("/^[+-]?0[oO][0-7]+$/")
+  let binaryIntRegex = %re("/^[+-]?0[bB][01]+$/")
+  let octalPrefixRegex = %re("/0[oO]/")
+  let binaryPrefixRegex = %re("/0[bB]/")
+
+  s =>
+    switch RegExp.test(decimalIntRegex, s) {
+    | true => Int.fromString(s, ~radix=10)
+    | false =>
+      switch RegExp.test(hexIntRegex, s) {
+      | true => Int.fromString(s, ~radix=16)
+      | false =>
+        switch RegExp.test(octalIntRegex, s) {
+        | true => s->String.replaceRegExp(octalPrefixRegex, "")->Int.fromString(~radix=8)
+        | false =>
+          switch RegExp.test(binaryIntRegex, s) {
+          | true => s->String.replaceRegExp(binaryPrefixRegex, "")->Int.fromString(~radix=2)
+          | false => None
+          }
+        }
+      }
+    }
+}
 
 module Additive = {
   include BsBastet.Int.Additive

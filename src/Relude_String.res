@@ -758,7 +758,7 @@ integer [n]. Otherwise, the return value is [None].
   toInt(\"\") == None;
 ]}
 ")
-let toInt: string => option<int> = Int.fromString(_)
+let toInt: string => option<int> = Relude_Int.fromString
 
 @ocaml.doc("
 [fromFloat(x)] converts the value to a string representation. Note that, as in
@@ -785,4 +785,4 @@ the float value [x]. Otherwise, the return value is [None].
   toFloat(\"\") == None;
 ]}
 ")
-let toFloat: string => option<float> = Float.fromString(_)
+let toFloat: string => option<float> = Relude_Float.fromString
