@@ -106,7 +106,8 @@ module WithFunctor = (F: FUNCTOR) => {
       let rec foldFree: 'a. t<'a> => A.t<'a> = freeA =>
         switch freeA {
         | Pure(a) => A.pure(a)
-        | Apply(fx, freeXToA) => A.apply(foldFree(freeXToA), NT.f(fx))
+        | Apply(fx, freeXToA) =>
+          A.apply(A.map(x => xToA => xToA(x), NT.f(fx)), foldFree(freeXToA))
         }
     }
   }

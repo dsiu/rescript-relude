@@ -253,7 +253,12 @@ let bind: (t<'a, 'b>, 'a => t<'c, 'b>) => t<'c, 'b> = (fa, f) =>
   switch fa {
   | This(a) => f(a)
   | That(_) as that => that
-  | Both(a, _) => f(a)
+  | Both(a, b1) =>
+    switch f(a) {
+    | This(a2) => Both(a2, b1)
+    | That(_) as that => that
+    | Both(_, _) as both => both
+    }
   }
 
 @ocaml.doc("
@@ -394,7 +399,17 @@ module WithThats = (Thats: SEMIGROUP_ANY, That: TYPE) => {
 
   module Monad: MONAD with type t<'a> = t<'a, Thats.t<That.t>> = {
     include Applicative
-    let flat_map = bind
+    let flat_map = (fa, f) =>
+      switch fa {
+      | This(a) => f(a)
+      | That(_) as that => that
+      | Both(a, b1) =>
+        switch f(a) {
+        | This(a2) => Both(a2, b1)
+        | That(b2) => That(Thats.append(b1, b2))
+        | Both(a2, b2) => Both(a2, Thats.append(b1, b2))
+        }
+      }
   }
   let bind = Monad.flat_map
   include Relude_Extensions_Monad.MonadExtensions(Monad)

@@ -110,17 +110,135 @@ describe("Relude_Free_Applicative", () => {
   )
 
   test("validateUser error", () =>
-    // TODO: list of errors is reversed just b/c of how this works. Could reverse it somewhere.
     expect(validateUser("", "", "abc"))->toEqual(
       Validation.VError(
         NonEmpty.List.make(
-          "Invalid input for field age (expected int): abc",
+          "Invalid input for field first (expected non-empty): ",
           list{
             "Invalid input for field last (expected non-empty): ",
-            "Invalid input for field first (expected non-empty): ",
+            "Invalid input for field age (expected int): abc",
           },
         ),
       ),
     )
   )
+
+  test("foldFree satisfies Applicative homomorphism law", () => {
+    let u: Schema.t<int => User.t> = {
+      open Schema.Infix
+      User.make
+      ->\"<$>"(Schema.nonEmptyString("first"))
+      ->\"<*>"(Schema.nonEmptyString("last"))
+    }
+    let v: Schema.t<int> = Schema.int("age")
+
+    module NTErr: Relude.Interface.NATURAL_TRANSFORMATION
+      with type f<'a> = Field.t<'a>
+      and type g<'a> = ValidationE.t<'a> = {
+      type f<'a> = Field.t<'a>
+      type g<'a> = ValidationE.t<'a>
+      let f = (field: f<'a>) =>
+        switch field.name {
+        | "first" => field.validator("")->Result.toValidationNel
+        | "last" => field.validator("")->Result.toValidationNel
+        | "age" => field.validator("abc")->Result.toValidationNel
+        | _ => Validation.errorNel("Unexpected field: " ++ field.name)
+        }
+    }
+    module InterpErr = Schema.WithApplicativeAndNT(ValidationE.Applicative, NTErr)
+    let errLhs = InterpErr.foldFree(Schema.apply(u, v))
+    let errRhs = ValidationE.apply(InterpErr.foldFree(u), InterpErr.foldFree(v))
+
+    module NTOk: Relude.Interface.NATURAL_TRANSFORMATION
+      with type f<'a> = Field.t<'a>
+      and type g<'a> = ValidationE.t<'a> = {
+      type f<'a> = Field.t<'a>
+      type g<'a> = ValidationE.t<'a>
+      let f = (field: f<'a>) =>
+        switch field.name {
+        | "first" => field.validator("Andy")->Result.toValidationNel
+        | "last" => field.validator("White")->Result.toValidationNel
+        | "age" => field.validator("101")->Result.toValidationNel
+        | _ => Validation.errorNel("Unexpected field: " ++ field.name)
+        }
+    }
+    module InterpOk = Schema.WithApplicativeAndNT(ValidationE.Applicative, NTOk)
+    let okLhs = InterpOk.foldFree(Schema.apply(u, v))
+    let okRhs = ValidationE.apply(InterpOk.foldFree(u), InterpOk.foldFree(v))
+
+    expect((errLhs == errRhs, okLhs == okRhs, errLhs))->toEqual((
+      true,
+      true,
+      Validation.VError(
+        NonEmpty.List.make(
+          "Invalid input for field first (expected non-empty): ",
+          list{
+            "Invalid input for field last (expected non-empty): ",
+            "Invalid input for field age (expected int): abc",
+          },
+        ),
+      ),
+    ))
+  })
+
+  test("foldFree evaluates effects in left-to-right order", () => {
+    let seen = ref(list{})
+    module NT: Relude.Interface.NATURAL_TRANSFORMATION
+      with type f<'a> = Field.t<'a>
+      and type g<'a> = ValidationE.t<'a> = {
+      type f<'a> = Field.t<'a>
+      type g<'a> = ValidationE.t<'a>
+      let f = (field: f<'a>) => {
+        seen := list{field.name, ...seen.contents}
+        switch field.name {
+        | "first" => field.validator("Andy")->Result.toValidationNel
+        | "last" => field.validator("White")->Result.toValidationNel
+        | "age" => field.validator("101")->Result.toValidationNel
+        | _ => Validation.errorNel("Unexpected field: " ++ field.name)
+        }
+      }
+    }
+    module SchemaValidate = Schema.WithApplicative(ValidationE.Applicative)
+    module Interp = SchemaValidate.WithNT(NT)
+    let result = Interp.foldFree(User.schema)
+
+    expect((List.reverse(seen.contents), result))->toEqual((
+      list{"first", "last", "age"},
+      Validation.VOk({
+        open User
+        {first: "Andy", last: "White", age: 101}
+      }),
+    ))
+  })
+
+  test("foldFree preserves partial error order and Pure/liftF/map laws", () => {
+    module NT: Relude.Interface.NATURAL_TRANSFORMATION
+      with type f<'a> = Field.t<'a>
+      and type g<'a> = ValidationE.t<'a> = {
+      type f<'a> = Field.t<'a>
+      type g<'a> = ValidationE.t<'a>
+      let f = (field: f<'a>) =>
+        switch field.name {
+        | "first" => field.validator("")->Result.toValidationNel
+        | "last" => field.validator("White")->Result.toValidationNel
+        | "age" => field.validator("abc")->Result.toValidationNel
+        | _ => Validation.errorNel("Unexpected field: " ++ field.name)
+        }
+    }
+    module Interp = Schema.WithApplicativeAndNT(ValidationE.Applicative, NT)
+    let pureLaw = Interp.foldFree(Schema.pure(42)) == ValidationE.pure(42)
+    let mappedLhs = Interp.foldFree(Schema.map(u => u.User.first, User.schema))
+    let mappedRhs = ValidationE.map(u => u.User.first, Interp.foldFree(User.schema))
+
+    expect((pureLaw, mappedLhs == mappedRhs, validateUser("", "White", "abc")))->toEqual((
+      true,
+      true,
+      Validation.VError(
+        NonEmpty.List.make(
+          "Invalid input for field first (expected non-empty): ",
+          list{"Invalid input for field age (expected int): abc"},
+        ),
+      ),
+    ))
+  })
 })
