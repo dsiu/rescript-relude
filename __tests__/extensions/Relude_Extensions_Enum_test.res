@@ -189,6 +189,37 @@ describe("Relude_Extensions_Enum", () => {
       expect(actual)->toEqual(expected)
     },
   )
+
+  test("large enum builders are stack-safe and O(n)", () => {
+    let n = 50000
+    module LargeEnum: Relude.Interface.ENUM with type t = int = {
+      include Int.Ord
+      let pred = i => i > 0 ? Some(i - 1) : None
+      let succ = i => i < n - 1 ? Some(i + 1) : None
+    }
+    module LargeExt = Relude.Extensions.Enum.EnumExtensions(LargeEnum)
+    let asc = LargeExt.fromToAsList(~start=0, ~finish=n - 1)
+    let desc = LargeExt.fromToAsList(~start=n - 1, ~finish=0)
+    let upExcl = LargeExt.upFromAsList(0)
+    let upIncl = LargeExt.upFromIncludingAsList(0)
+    let downExcl = LargeExt.downFromAsList(n - 1)
+    let downIncl = LargeExt.downFromIncludingAsList(n - 1)
+    expect((
+      (List.length(asc), List.head(asc), List.head(List.reverse(asc))),
+      (List.length(desc), List.head(desc), List.head(List.reverse(desc))),
+      (List.length(upExcl), List.head(upExcl), List.head(List.reverse(upExcl))),
+      (List.length(upIncl), List.head(upIncl), List.head(List.reverse(upIncl))),
+      (List.length(downExcl), List.head(downExcl), List.head(List.reverse(downExcl))),
+      (List.length(downIncl), List.head(downIncl), List.head(List.reverse(downIncl))),
+    ))->toEqual((
+      (n, Some(0), Some(n - 1)),
+      (n, Some(n - 1), Some(0)),
+      (n - 1, Some(1), Some(n - 1)),
+      (n, Some(0), Some(n - 1)),
+      (n - 1, Some(n - 2), Some(0)),
+      (n, Some(n - 1), Some(0)),
+    ))
+  })
 })
 
 describe("Relude_Extensions_BoundedEnum", () => {

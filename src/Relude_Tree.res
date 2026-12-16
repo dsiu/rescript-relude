@@ -239,8 +239,8 @@ include Relude_Extensions_Comonad.ComonadExtensions(Comonad)
 Folds a tree from left to right, depth first
 ")
 let rec foldLeft: 'a 'b. (('b, 'a) => 'b, 'b, t<'a>) => 'b = (f, init, {value, children}) => {
-  let acc = children->Relude_List.foldLeft((acc, child) => foldLeft(f, acc, child), init, _)
-  f(acc, value)
+  let acc = f(init, value)
+  children->Relude_List.foldLeft((acc, child) => foldLeft(f, acc, child), acc, _)
 }
 
 @ocaml.doc("

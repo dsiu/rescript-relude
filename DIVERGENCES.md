@@ -385,7 +385,102 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 
 ---
 
-### 22. `Relude_Float.toPrecision`: Prevent overflow/underflow to `NaN` and `±Infinity` (upstream bug fix)
+### 22. `Relude_Tree.foldLeft`: Use pre-order traversal consistent with `foldRight`, `toNonEmptyList`, and `Traversable` (upstream bug fix)
+
+- **PR / Commits:** `fix/tree-fold-left-preorder` (`4bde60d`)
+- **Affected functions:**
+  - `Relude_Tree.foldLeft` and its `Foldable` / `FoldableExtensions` consumers (`Fold_Map`, `Fold_Map_Any`, `Fold_Map_Plus`, `toArray`, `find`, `findWithIndex`, `indexOf`, `indexOfBy`, `forEach`, `forEachWithIndex`, `intercalate`) ([src/Relude_Tree.res](src/Relude_Tree.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Tree.re:256-262` and `relude/__tests__/Relude_Tree_test.re:231-259`):**
+  - `foldLeft` folded `children` first and applied `f(acc, value)` last (post-order), while `foldRight`, `toNonEmptyList`, `toNonEmptyArray`, `toList`, and `Traversable.traverse` all used pre-order (root value first, then children left-to-right).
+  - Consequently, `Tree.toArray(t)` disagreed with `Tree.toList(t)` and `Tree.toNonEmptyArray(t)` on every non-singleton tree, `foldLeft` violated `Foldable` duality with `foldRight`, `Fold_Map` violated `Traversable`/`Foldable` consistency with `Traversable.traverse`, and `Fold_Map_Plus`/`find` visited children before the root.
+- **New behavior in this port:**
+  - `foldLeft` applies `let acc = f(init, value)` first and then folds `children` left-to-right with `acc`, matching the pre-order traversal of `foldRight`, `toNonEmptyList`, `toNonEmptyArray`, `toList`, and `Traversable.traverse`.
+  - `Tree.toList(t) == List.fromArray(Tree.toArray(t))`, `Foldable` duality holds, and `Fold_Map`/`Fold_Map_Any`/`Fold_Map_Plus` match `Traversable.traverse` order.
+- **Public signature impact:** None. Exported names and types (`let foldLeft: (('b, 'a) => 'b, 'b, t<'a>) => 'b`) are unchanged.
+- **Formal verification:** `node verification/tree-fold-left-preorder/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node; skill `.claude/skills/verify-tree-fold-left-preorder/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Tree_test.res` (updated `foldLeft`, `Fold_Map`, and `Fold_Map_Any` expectations to pre-order; added `toList and toArray match toNonEmptyList in pre-order` and `foldLeft and foldRight duality and Fold_Map_Plus root-first order`).
+
+---
+
+### 23. `Relude_Ior.bind` & `Relude_Ior.WithThats.Monad.flat_map`: Preserve and append `That` values on `Both` (upstream bug fix)
+
+- **PR / Commits:** `fix/ior-monad-preserve-that` (`f7d615e`)
+- **Affected functions:**
+  - `Relude_Ior.bind`, `Relude_Ior.flatMap` ([src/Relude_Ior.res](src/Relude_Ior.res))
+  - `Relude_Ior.WithThats.Monad.flat_map`, `Relude_Ior.WithThats.bind`, and inherited `MonadExtensions` / `Infix` (`flatMap`, `flatten`, `composeKleisli`, `>>=`, `=<<`, etc.) ([src/Relude_Ior.res](src/Relude_Ior.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Ior.re:270-276, 411-415`):**
+  - Top-level `bind` matched `| Both(a, _) => f(a)`, silently discarding the `That` warning payload whenever a `Both` value was bound, and `WithThats.Monad` directly aliased `let flat_map = bind` without using `Thats.append`.
+  - Consequently, `bind(Both(a, w), pure)` returned `This(a)` instead of `Both(a, w)` (violating Monad Right Identity), and `WithThats.Monad.flat_map` disagreed with `WithThats.Apply.apply` on all `Both(f, b1)` function values (violating Monad-Apply coherence).
+- **New behavior in this port:**
+  - `WithThats.Monad.flat_map` matches `Both(a, b1)` exhaustively on `f(a)`:
+    - `This(a2) => Both(a2, b1)` (preserves `b1`)
+    - `That(b2) => That(Thats.append(b1, b2))` (combines `b1` and `b2` via `Thats.append`)
+    - `Both(a2, b2) => Both(a2, Thats.append(b1, b2))` (combines `b1` and `b2` via `Thats.append`)
+  - Top-level `Relude_Ior.bind` (which retains its unparameterized signature `(t<'a, 'b>, 'a => t<'c, 'b>) => t<'c, 'b>`) preserves `b1` when `f(a)` returns `This(a2)` and returns `f(a)` on `That`/`Both` (equivalent to the associative `Last` semigroup), satisfying Left Identity, Right Identity, and Associativity.
+- **Public signature impact:** None. Exported names, functor shapes, `rescript-tools doc` signatures, and `.res.mjs` exports are unchanged.
+- **Formal verification:** `node verification/ior-monad-preserve-that/verify.mjs` (11/11 checks, quantifier-free Z3 ADT + `String`/`str.++` semigroup proofs + Node runtime suites; skill `.claude/skills/verify-ior-monad-preserve-that/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Ior_test.res` (updated `bind` / `flatMap` `Both` expectations from `This(2)` to `Both(2, "Warning")`, plus 4 new tests covering top-level Right Identity & Associativity, `WithThats` `Both` preservation/append, Monad laws, and Monad-Apply coherence).
+
+---
+
+### 24. `Relude_Free_Applicative.foldFree`: Preserve Applicative Homomorphism and left-to-right effect/error order (upstream bug fix)
+
+- **PR / Commits:** `fix/free-applicative-foldfree-order` (`ca3c0e4`)
+- **Affected functions:**
+  - `Relude_Free_Applicative.WithFunctor.WithApplicative.WithNT.foldFree` ([src/Relude_Free_Applicative.res](src/Relude_Free_Applicative.res))
+  - `Relude_Free_Applicative.WithFunctor.WithApplicativeAndNT.foldFree` ([src/Relude_Free_Applicative.res](src/Relude_Free_Applicative.res), delegates to `WithApplicative(A).WithNT(NT)`)
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Free_Applicative.re:83-88`):**
+  - The `Apply(fx, freeXToA)` arm called `A.apply(foldFree(freeXToA), NT.f(fx))`, evaluating the continuation `foldFree(freeXToA)` on the left and the head effect `NT.f(fx)` on the right.
+  - This violated the Free Applicative Homomorphism law (`foldFree(apply(u, v)) != A.apply(foldFree(u), foldFree(v))`) and reversed accumulated errors/effects for every non-commutative target `Applicative` (noted by a `// TODO` in upstream `Relude_Free_Applicative_test.re:117` where `validateUser("", "", "abc")` returned errors in `[age, last, first]` order).
+- **New behavior in this port:**
+  - The `Apply(fx, freeXToA)` arm executes `A.apply(A.map(x => xToA => xToA(x), NT.f(fx)), foldFree(freeXToA))`, placing `NT.f(fx)` on the left of `A.apply` and `foldFree(freeXToA)` on the right.
+  - Restores the Free Applicative Homomorphism law (`foldFree(apply(u, v)) == A.apply(foldFree(u), foldFree(v))`), `Pure`/`liftF`/`map` preservation, and left-to-right effect and error accumulation order (`[first, last, age]` for `validateUser("", "", "abc")`).
+- **Public signature impact:** None. Exported module shapes, functor signatures (`let foldFree: 'a. t<'a> => A.t<'a>`), and `.res.mjs` exports are unchanged.
+- **Formal verification:** `node verification/free-applicative-foldfree-order/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node; skill `.claude/skills/verify-free-applicative-foldfree-order/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Free_Applicative_test.res` (updated `validateUser error` resolving upstream `// TODO`, plus 3 new tests covering Applicative Homomorphism, left-to-right effect evaluation trace, partial error order, and `Pure`/`liftF`/`map` laws).
+
+---
+
+### 25. `Relude_Int.rangeAsList` / `rangeAsArray` & `Relude_Extensions_Enum`: Tail-recursive $O(1)$-stack, $O(n)$-time builders (upstream bug fix)
+
+- **PR / Commits:** `fix/int-range-and-enum-tail-rec` (`14adf7f`)
+- **Affected functions:**
+  - `Relude_Int.rangeAsList`, `Relude_Int.rangeAsArray` ([src/Relude_Int.res](src/Relude_Int.res))
+  - `Relude_Extensions_Enum.EnumExtensions.{fromToAsList,upFromAsList,upFromIncludingAsList,downFromAsList,downFromIncludingAsList}` ([src/extensions/Relude_Extensions_Enum.res](src/extensions/Relude_Extensions_Enum.res))
+  - Inherited by `Relude_Int`, `Relude_Bool`, `Relude_Ordering`, `Relude_Unit`, `Relude_Extensions_BoundedEnum` (including `inverseMap*` staging), `Relude_Array.zipWithIndex`, and `Relude_SequenceZipper`.
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Int.re:94-120` and `relude/src/extensions/Relude_Extensions_Enum.re:1-97`):**
+  - `Relude_Int.rangeAsList` used non-tail-recursive `list{start, ...rangeAsList(start + 1, end_)}` and `Relude_Int.rangeAsArray` used non-tail-recursive `Relude_Array_Instances.concat([start], rangeAsArray(start + 1, end_))`, throwing `RangeError: Maximum call stack size exceeded` at ~10k–20k elements and performing $O(n^2)$ array copies in `rangeAsArray`.
+  - All five list builders in `Relude_Extensions_Enum.EnumExtensions` appended to the tail of the accumulator via `listAppend(current, acc)` (`List.concat(acc, list{current})`) on every iteration, causing $O(n^2)$ time and cons-cell allocations (contradicting `BoundedEnum.inverseMap*`'s documented $O(n)$ staging).
+- **New behavior in this port:**
+  - `Relude_Int.rangeAsList` iterates tail-recursively backwards from `end_ - 1` down to `start`, stopping when `current <= start` before decrementing (safe at `Int.bottom` and `Int.top`, single-pass $O(n)$ time, $O(1)$ stack, no `List.reverse` needed).
+  - `Relude_Int.rangeAsArray` guards `start >= end_` and builds the array in a single $O(n)$ pass via `Array.fromInitializer(~length=end_ - start, i => start + i)` ($O(1)$ stack).
+  - All five `Relude_Extensions_Enum.EnumExtensions` functions accumulate via $O(1)$ prepend (`let nextAcc = list{current, ...acc}`) and call `List.reverse(nextAcc)` once upon termination ($O(n)$ time and $O(1)$ stack); top-level `listAppend` is retained to preserve `.res.mjs` export parity.
+- **Public signature impact:** None. Exported names, functor signatures, and `.res.mjs` exports are unchanged.
+- **Formal verification:** `node verification/int-range-and-enum-tail-rec/verify.mjs` (10/10 checks, Z3 `QF_NIA` + Node including 50,000-element stack-safety and linear-scaling checks; skill `.claude/skills/verify-int-range-and-enum-tail-rec/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Int_test.res` (`rangeAsList and rangeAsArray boundary and empty ranges`, `rangeAsList and rangeAsArray large ranges are stack-safe`) and `__tests__/extensions/Relude_Extensions_Enum_test.res` (`large enum builders are stack-safe and O(n)`).
+
+---
+
+### 26. `Relude_StateT.apply` & `Relude_RWST.applyWithAppendLog`: Sequential state threading via `M.flat_map` (upstream bug fix)
+
+- **PR / Commits:** `fix/statet-rwst-apply-state-threading` (`717f362`)
+- **Affected functions:**
+  - `Relude_StateT.WithMonad.apply` (and derived `State`, `WithState.Apply`, `Applicative`, `Monad`, `<*>`, `*>`, `<*`, `map2..5`, `tuple2..5`) ([src/Relude_StateT.res](src/Relude_StateT.res))
+  - `Relude_RWST.WithMonad.applyWithAppendLog` (and derived `WithEnvAndStateAndLog.Apply`, `Applicative`, `Monad`, `<*>`, `*>`, `<*`, `map2..5`, `tuple2..5`) ([src/Relude_RWST.res](src/Relude_RWST.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_StateT.re:86-99` and `relude/src/Relude_RWST.re:84-98`):**
+  - Both `StateT.WithMonad.apply` and `RWST.WithMonad.applyWithAppendLog` evaluated the function computation and argument computation on the same initial state `s`, combined them with `M.apply`, and discarded `_s1`.
+  - This silently lost left-hand state mutations under `<*>`, `*>`, `<*`, and `map2` (upstream `__tests__/Relude_StateT_test.re:94-104` even had `test("*> loses state")` asserting `Stack.push(1) *> Stack.push(2) *> Stack.push(3)` returned `(3, [3])` with a comment questioning whether this matched Haskell/PureScript), violated Applicative Interchange (`apply(u, pure(y)) != apply(pure(f => f(y)), u)`) and Monad-Apply coherence (`apply(ff, fa) != bind(ff, f => map(f, fa))`), produced stale logs in `RWST`, and eagerly invoked `fa` even when `ff` failed in `M`.
+- **New behavior in this port (matches Haskell `Control.Monad.Trans.State` / `RWS` & PureScript `StateT` / `RWST`):**
+  - `Relude_StateT.WithMonad.apply` sequences `sToMAToBS(s)` into `sToMAS(s1)` via `M.flat_map` and `M.map`, returning `(aToB(a), s2)`.
+  - `Relude_RWST.WithMonad.applyWithAppendLog` sequences `runAToB(r, s)` into `runA(r, s1)` via `M.flat_map` and `M.map`, returning `RWSResult(aToB(a), s2, appendLog(w1, w2))`.
+  - Restores Monad-Apply coherence, Applicative Interchange & Composition, sequential `*>`/`<*`/`map2` state threading, and inner-monad short-circuiting when `ff` fails in `M`.
+- **Public signature impact:** None. Exported module shapes, functor signatures, and `.res.mjs` exports are unchanged (verified via `npx rescript-tools doc`).
+- **Formal verification:** `node verification/statet-rwst-apply-state-threading/verify.mjs` (12/12 checks, Z3 `QF_UFLIA` + Node; skill `.claude/skills/verify-statet-rwst-apply-state-threading/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_StateT_test.res` (updated `*> threads state sequentially` + 3 new tests for `<*>`/`<*`/`map2`/Monad-Apply coherence, Applicative Interchange & Composition, and `StateT(Option)` short-circuiting) and `__tests__/Relude_RWST_test.res` (3 new tests for `apply`/`*>` state & log threading, Applicative Interchange & Composition, and `RWST(Option)` short-circuiting).
+
+---
+
+### 27. `Relude_Float.toPrecision`: Prevent overflow/underflow to `NaN` and `±Infinity` (upstream bug fix)
 
 - **PR / Commits:** `fix/float-to-precision-overflow` (`f8dc99c`)
 - **Affected function:**
