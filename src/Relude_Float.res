@@ -238,11 +238,53 @@ requested number of decimals.
   Float.toPrecision(~decimals=4, -4.99999999999) == -4.9999;
 ]}
 ")
-let toPrecision = (~decimals, num) => {
-  let pow = Math.pow(10.0, ~exp=fromInt(decimals))
-  let multiplied = num >= 0.0 ? floor(pow *. num) : ceil(pow *. num)
-  multiplied /. pow
-}
+let toPrecision = (~decimals, num) =>
+  switch !Float.isFinite(num) || num == 0.0 {
+  | true => num
+  | false =>
+    // 2^52: floats with |x| >= 2^52 are already exact integers in IEEE-754 binary64,
+    // so Math.trunc(x) == x and rescaling back would only risk rounding drift or overflow.
+    let maxFractionalFloat = 4503599627370496.0
+    switch decimals {
+    | 0 => Math.trunc(num)
+    | d if d > 0 =>
+      switch d > 324 {
+      | true => num
+      | false =>
+        switch d <= 308 {
+        | true =>
+          let factor = Math.pow(10.0, ~exp=fromInt(d))
+          let scaled = num *. factor
+          switch !Float.isFinite(scaled) || Math.abs(scaled) >= maxFractionalFloat {
+          | true => num
+          | false => Math.trunc(scaled) /. factor
+          }
+        | false =>
+          // 309 <= d <= 324: split 10^d into 10^162 * 10^(d - 162) so neither factor overflows.
+          let factor1 = Math.pow(10.0, ~exp=162.0)
+          let factor2 = Math.pow(10.0, ~exp=fromInt(d) -. 162.0)
+          let scaled = num *. factor1 *. factor2
+          switch !Float.isFinite(scaled) || Math.abs(scaled) >= maxFractionalFloat {
+          | true => num
+          | false => Math.trunc(scaled) /. factor2 /. factor1
+          }
+        }
+      }
+    | d =>
+      // d < 0: truncate toward zero to multiples of 10^(-d).
+      // For d <= -309, 10^(-d) >= 10^309 > Float.top, so every finite float truncates to +-0.0.
+      switch d <= -309 {
+      | true => num >= 0.0 ? 0.0 : -0.0
+      | false =>
+        let scale = Math.pow(10.0, ~exp=-.fromInt(d))
+        let scaled = num /. scale
+        switch Math.abs(scaled) >= maxFractionalFloat {
+        | true => num
+        | false => Math.trunc(scaled) *. scale
+        }
+      }
+    }
+  }
 
 @ocaml.doc("
 [Float.show] returns the string representation of [x].

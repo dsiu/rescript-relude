@@ -245,6 +245,65 @@ describe("Float", () => {
     expect(Float.toPrecision(~decimals=-1, 11.111))->toEqual(10.0)
   )
 
+  test("toPrecision (large positive decimals and intermediate product overflow)", () =>
+    expect((
+      Float.toPrecision(~decimals=309, 1.5),
+      Float.toPrecision(~decimals=309, -1.5),
+      Float.toPrecision(~decimals=310, 1e-320),
+      Float.toPrecision(~decimals=312, 1.2345e-310),
+      Float.toPrecision(~decimals=325, 5e-324),
+      Float.toPrecision(~decimals=2, 1e307),
+      Float.toPrecision(~decimals=2, -1e307),
+      Float.toPrecision(~decimals=2, Float.top),
+      Float.toPrecision(~decimals=2, Float.bottom),
+    ))->toEqual((
+      1.5,
+      -1.5,
+      0.0,
+      1.23e-310,
+      5e-324,
+      1e307,
+      -1e307,
+      Float.top,
+      Float.bottom,
+    ))
+  )
+
+  test("toPrecision (large negative decimals and underflow)", () =>
+    expect((
+      Float.toPrecision(~decimals=-1, 123.45),
+      Float.toPrecision(~decimals=-1, -123.45),
+      Float.toPrecision(~decimals=-6, Float.top),
+      Float.toPrecision(~decimals=-308, 1e308),
+      Float.toPrecision(~decimals=-309, Float.top),
+      Float.toPrecision(~decimals=-324, 1.5),
+      Float.toPrecision(~decimals=-325, -1.5),
+      Float.toPrecision(~decimals=Relude.Int.bottom, Float.top),
+    ))->toEqual((120.0, -120.0, Float.top, 1e308, 0.0, 0.0, -0.0, 0.0))
+  )
+
+  test("toPrecision (non-finite inputs and signed zero)", () =>
+    expect((
+      Float.isNaN(Float.toPrecision(~decimals=2, Float.nan)),
+      Float.isNaN(Float.toPrecision(~decimals=309, Float.nan)),
+      Float.toPrecision(~decimals=309, Float.infinity),
+      Float.toPrecision(~decimals=-324, Float.infinity),
+      Float.toPrecision(~decimals=309, Float.negativeInfinity),
+      Float.toPrecision(~decimals=-324, Float.negativeInfinity),
+      Float.toPrecision(~decimals=309, 0.0),
+      Float.toPrecision(~decimals=-324, -0.0),
+    ))->toEqual((
+      true,
+      true,
+      Float.infinity,
+      Float.infinity,
+      Float.negativeInfinity,
+      Float.negativeInfinity,
+      0.0,
+      -0.0,
+    ))
+  )
+
   test("fromString success", () => expect(Float.fromString("3.14"))->toEqual(Some(3.14)))
 
   test("fromString success on int", () => expect(Float.fromString("3"))->toEqual(Some(3.0)))
