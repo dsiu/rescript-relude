@@ -1,7 +1,7 @@
 # Formal Verification & Bug-Fix Progress
 
-**Last updated:** 2026-12-09
-**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PRs #18–#24 merges `7a90b86`..`734c362`)
+**Last updated:** 2026-12-16
+**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PRs #25–#29 merges `ffd1a6c`..`081faf8`)
 **Original Relude reference repo:** `/Users/dsiu/code/playground/relude`
 
 ---
@@ -39,7 +39,7 @@ Follow this exact workflow for every fix in subsequent sessions:
 
 ---
 
-## Completed Fixes (21 Bug-Fix PRs Merged, 227/227 Verification Checks Passing)
+## Completed Fixes (26 Bug-Fix PRs Merged, 282/282 Verification Checks Passing)
 
 | PR | Merge Commit | Module / Scope | Upstream? | Formal Verification Suite | Checks |
 |---|---|---|---|---|---|
@@ -64,11 +64,16 @@ Follow this exact workflow for every fix in subsequent sessions:
 | [#22](https://github.com/dsiu/rescript-relude/pull/22) | `f1ebba9` | `Relude_String.replaceFirst`: literal first-occurrence substitution via `indexOf` + `slice`/`sliceToEnd`, preventing JS `$` pattern expansion (`$&`, `$$`, `` $` ``, `$'`, `$1`) | Yes | `verification/string-replace-first-literal/verify.mjs` | 12/12 PASS |
 | [#23](https://github.com/dsiu/rescript-relude/pull/23) | `734c362` | `Relude_IO` nested `Apply` rewrites (`catchError`/`flip`/`summonError`/`unsummonError` + `compose` `Throw`/`Apply`): preserve `Apply` parallelism and right-hand error precedence | Yes | `verification/io-nested-apply-rewrites/verify.mjs` | 11/11 PASS |
 | [#24](https://github.com/dsiu/rescript-relude/pull/24) | `7371955` | `Relude_Decimal.show`: accurate zero-padding, sign placement, and `Int.bottom`-safe formatting for `exponent < 0` using `String.slice` | Yes | `verification/decimal-show-negative-exponent/verify.mjs` | 11/11 PASS |
+| [#25](https://github.com/dsiu/rescript-relude/pull/25) | `ffd1a6c` | `Relude_Tree.foldLeft`: pre-order traversal matching `foldRight`/`toNonEmptyList`/`Traversable` (`Tree.toList(t) == List.fromArray(Tree.toArray(t))`) | Yes | `verification/tree-fold-left-preorder/verify.mjs` | 11/11 PASS |
+| [#26](https://github.com/dsiu/rescript-relude/pull/26) | `41a2453` | `Relude_Ior.WithThats.Monad` & `bind`: preserve `That` on `Both(a, b1) -> This(a2)` and combine via `Thats.append(b1, b2)` on `That`/`Both` | Yes | `verification/ior-monad-preserve-that/verify.mjs` | 11/11 PASS |
+| [#27](https://github.com/dsiu/rescript-relude/pull/27) | `2e1e16c` | `Relude_Free_Applicative.foldFree`: preserve Free Applicative Homomorphism and left-to-right error/effect accumulation order | Yes | `verification/free-applicative-foldfree-order/verify.mjs` | 11/11 PASS |
+| [#28](https://github.com/dsiu/rescript-relude/pull/28) | `bb3d3bf` | `Relude_Int.rangeAsList`/`rangeAsArray` & `Relude_Extensions_Enum`: tail-recursive $O(n)$ builders ($O(1)$ stack, 50k+ safe) eliminating $O(n^2)$ `listAppend` | Yes | `verification/int-range-and-enum-tail-rec/verify.mjs` | 10/10 PASS |
+| [#29](https://github.com/dsiu/rescript-relude/pull/29) | `081faf8` | `Relude_StateT.apply` & `Relude_RWST.applyWithAppendLog`: thread state sequentially via `M.flat_map` + `M.map`, restoring Applicative Interchange & Monad-Apply coherence | Yes | `verification/statet-rwst-apply-state-threading/verify.mjs` | 12/12 PASS |
 
-Current baseline on `rescript-v12` (`734c362`):
+Current baseline on `rescript-v12` (`081faf8`):
 - **Build:** 193/193 modules compiled, 0 warnings.
-- **Jest:** 48/48 suites passed (2492 passed, 9 skipped, 2501 total).
-- **Formal verifiers:** 227/227 checks passed across 21 suites (`yarn verify`), all 21 `SKILL.md` sync-commit diffs empty.
+- **Jest:** 48/48 suites passed (2510 passed, 9 skipped, 2519 total).
+- **Formal verifiers:** 282/282 checks passed across 26 suites (`yarn verify`), all 26 `SKILL.md` sync-commit diffs empty.
 - **CI & Verification Infrastructure PRs Merged:**
   - [#14](https://github.com/dsiu/rescript-relude/pull/14) (`b61443b`): Added Node.js `26.x` to GitHub Actions CI matrix.
   - [#16](https://github.com/dsiu/rescript-relude/pull/16) (`6253bfd`): Added `yarn verify` script in `package.json` and Z3 installation + `yarn verify` gate in `.github/workflows/node.js.yml`.
@@ -78,16 +83,11 @@ Current baseline on `rescript-v12` (`734c362`):
 
 ## Remaining Candidate Fixes (Prioritized)
 
-All 7 Tier 1 candidates have been implemented, formally verified, tested in Jest, and merged (PRs #18–#24). Remaining candidates from the `1017f33` codebase audit:
+All 7 Tier 1 candidates (PRs #18–#24) and 5 of 6 Tier 2 candidates (PRs #25–#29) have been implemented, formally verified, tested in Jest, and merged. Remaining candidates from the `1017f33` codebase audit:
 
-### Tier 2 — Algebraic Law Violations & Numeric/Performance Bugs
+### Tier 2 — Remaining (Open PR Pending Deeper Review)
 
-8. **`Relude_StateT.apply` (`src/Relude_StateT.res:78-96`) & `Relude_RWST.applyWithAppendLog` (`src/Relude_RWST.res:69-84`) [Upstream]:** Violate Applicative Interchange & Monad-Apply coherence by running both sides on initial `s` and discarding `_s1` (silently losing state mutations under `<*>`, `*>`, `map2`). *(Note: `__tests__/Relude_StateT_test.res` explicitly tests the broken behavior in `test("*> loses state")`.)*
-9. **`Relude_Free_Applicative.foldFree` (`src/Relude_Free_Applicative.res:106-110`) [Upstream]:** Violates Free Applicative Homomorphism (`foldFree(apply(u, v)) != A.apply(foldFree(u), foldFree(v))`), reversing accumulated errors/effects. *(Note: upstream test has a `// TODO` noting the reversal.)*
-10. **`Relude_Float.toPrecision` (`src/Relude_Float.res:241-245`) [Upstream]:** Overflows/underflows finite floats to `NaN`/`Infinity` (`decimals >= 309`, `<= -324`, or `1e307` with `decimals = 2`).
-11. **`Relude_Tree.foldLeft` (`src/Relude_Tree.res:241-252`) [Upstream]:** Post-order while `foldRight`/`toNonEmptyList`/`Traversable` are pre-order (`Tree.toList(t) != Tree.toArray(t)`). *(Note: upstream `foldLeft`/`Fold_Map` tests encode post-order.)*
-12. **`Relude_Ior.WithThats.Monad` (`src/Relude_Ior.res:252-257, 395-400`) [Upstream]:** Drops `That` warnings in `Both(a, _) => f(a)`, violating Monad Right Identity and Monad-Apply coherence. *(Note: upstream `Ior.bind` test encodes dropping `That`.)*
-13. **`Relude_Int.rangeAsList` / `rangeAsArray` (`src/Relude_Int.res:89-111`) & `Relude_Extensions_Enum` (`src/extensions/Relude_Extensions_Enum.res:1-87`) [Upstream]:** Non-tail-recursive stack overflow (~20k elements) and O(n²) `listAppend` (contradicting `BoundedEnum.inverseMap*`'s documented O(n) staging).
+10. **`Relude_Float.toPrecision` (`src/Relude_Float.res:241-245`) [Upstream]:** Overflows/underflows finite floats to `NaN`/`Infinity` (`decimals >= 309`, `<= -324`, or `1e307` with `decimals = 2`). *(Open PR [#30](https://github.com/dsiu/rescript-relude/pull/30) on `fix/float-to-precision-overflow`, pending further review before merge.)*
 
 ### Tier 3 — Secondary / Design-Decision Candidates
 
@@ -102,4 +102,4 @@ All 7 Tier 1 candidates have been implemented, formally verified, tested in Jest
 ## How to Resume in a New Session
 
 Start a new session with:
-> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then review Tier 2 candidates (starting with `Relude_StateT.apply` / `Relude_RWST.applyWithAppendLog` or `Relude_Float.toPrecision`) and implement the next fix following the established 3-commit PR workflow in `PROGRESS.md`.
+> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then review open PR #30 (`Relude_Float.toPrecision`) and Tier 3 candidates following the established 3-commit PR workflow in `PROGRESS.md`.
