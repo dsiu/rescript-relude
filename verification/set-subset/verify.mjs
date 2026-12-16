@@ -2,9 +2,9 @@
 /**
  * Formal verification suite for Relude_Set.subset.
  *
- * Sync commit: ac98a3d (pre-fix baseline on rescript-v12)
+ * Sync commit: eb74bfc (docs(set): fix subset docstring argument order and add unit tests)
  * Covers:
- *   - src/Relude_Set.res:137-142 (docstring + `let subset = (a, b) => Belt.Set.subset(a, b)`)
+ *   - src/Relude_Set.res:137-150 (docstring + `let subset = (a, b) => Belt.Set.subset(a, b)`)
  *   - src/Relude_Set.res.mjs:64 (`let subset = Belt_Set.subset;`)
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).

@@ -7,7 +7,7 @@ description: "Formally verify Relude_Set.subset (src/Relude_Set.res) partial-ord
 
 ## Property & Harm
 
-- **Property:** `Relude_Set.subset: (t<'value, 'id>, t<'value, 'id>) => bool` (`src/Relude_Set.res:137-142`) delegates to `Belt.Set.subset(a, b)` and checks whether the first argument `s1` is a subset of the second argument `s2` (`s1 ⊆ s2`, matching pipe-first `s1->Set.subset(s2)`):
+- **Property:** `Relude_Set.subset: (t<'value, 'id>, t<'value, 'id>) => bool` (`src/Relude_Set.res:137-150`) delegates to `Belt.Set.subset(a, b)` and checks whether the first argument `s1` is a subset of the second argument `s2` (`s1 ⊆ s2`, matching pipe-first `s1->Set.subset(s2)`):
   1. Partial-order laws: reflexivity (`subset(a, a) == true`), antisymmetry (`subset(a, b) && subset(b, a) <=> eq(a, b)`), transitivity (`subset(a, b) && subset(b, c) => subset(a, c)`).
   2. Empty-set bottom: `subset(empty, a) == true` and `subset(a, empty) <=> isEmpty(a)`.
   3. Algebraic characterizations: `subset(a, b) <=> isEmpty(diff(a, b)) <=> eq(intersect(a, b), a) <=> eq(union(a, b), b)`.
@@ -17,10 +17,10 @@ description: "Formally verify Relude_Set.subset (src/Relude_Set.res) partial-ord
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `ac98a3d` (pre-fix baseline on `rescript-v12`)
+- **Sync commit:** `eb74bfc` (`docs(set): fix subset docstring argument order and add unit tests`)
 - **Covered source file and function:**
   - `src/Relude_Set.res` (compiled to `src/Relude_Set.res.mjs`):
-    - `subset` (`src/Relude_Set.res:137-142`, compiled to `src/Relude_Set.res.mjs:64`)
+    - `subset` (`src/Relude_Set.res:137-150`, compiled to `src/Relude_Set.res.mjs:64`)
 - **Verification artifacts:**
   - `verification/set-subset/model.smt2` — Z3 5.5.0 SMT-LIB2 (`QF_BV`) model over 64-element bitvector sets proving partial-order laws, empty-set bottom, algebraic characterizations, non-commutativity, and docstring-to-implementation contract agreement
   - `verification/set-subset/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code/docstring sync checks, Z3 model checks, and exhaustive 16-set / 256-pair / 4096-triple runtime checks against compiled `src/Relude_Set.res.mjs`)
@@ -30,7 +30,7 @@ description: "Formally verify Relude_Set.subset (src/Relude_Set.res) partial-ord
 Run:
 
 ```bash
-git diff ac98a3d -- src/Relude_Set.res
+git diff eb74bfc -- src/Relude_Set.res
 ```
 
 If the diff touches `subset` or its docstring, run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -49,22 +49,20 @@ Requirements: `z3` (tested with Z3 5.5.0) and `node`. Runtime is under 2 seconds
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Pre-fix baseline at sync commit `ac98a3d` (9 PASS, 2 FAIL)
+### Baseline at sync commit `eb74bfc` (11 PASS, 0 FAIL)
 
-**Expected failures before the docstring fix (2 FAIL):**
-1. `docstring_contract_sync` — `src/Relude_Set.res:138` states `[subset(s1, s2)] will return [true] if [s2] is a subset of [s1].` (inverted from `Belt.Set.subset(s1, s2)`).
-2. `z3:doc_contract_matches_impl` (`sat`) — counterexample: `s1 = {}`, `s2 = {1}` (`impl_subset(s1, s2) = true`, `doc_subset(s1, s2) = false`).
-
-**Passing checks (9 PASS):**
-1. `code_to_model_sync`
-2. `z3:reflexivity` (`unsat`)
-3. `z3:antisymmetry` (`unsat`)
-4. `z3:transitivity` (`unsat`)
-5. `z3:empty_set_bottom` (`unsat`)
-6. `z3:algebraic_characterizations` (`unsat`)
-7. `z3:argument_order_non_commutative` (`unsat`)
-8. `real_preorder_and_empty_laws`
-9. `real_argument_order_and_overlap_cases`
+**All 11 checks pass (11 PASS, 0 FAIL):**
+1. `code_to_model_sync` — `src/Relude_Set.{res,res.mjs}` `subset` delegates directly to `Belt.Set.subset(a, b)` (`a <= b`).
+2. `docstring_contract_sync` — `src/Relude_Set.res` `@ocaml.doc` accurately documents `s1 <= s2` with both `true` and `false` `{[ ... ]}` examples.
+3. `z3:reflexivity` (`unsat`) — proved for all $2^{64}$ sets: `subset(a, a) == true`.
+4. `z3:antisymmetry` (`unsat`) — proved for all $2^{64}$ sets: `subset(a, b) && subset(b, a) <=> a == b`.
+5. `z3:transitivity` (`unsat`) — proved for all $2^{64}$ sets: `subset(a, b) && subset(b, c) => subset(a, c)`.
+6. `z3:empty_set_bottom` (`unsat`) — proved for all $2^{64}$ sets: `subset(empty, a) == true` and `subset(a, empty) <=> a == empty`.
+7. `z3:algebraic_characterizations` (`unsat`) — proved for all $2^{64}$ sets: `subset(a, b) <=> diff(a, b) == empty <=> intersect(a, b) == a <=> union(a, b) == b`.
+8. `z3:argument_order_non_commutative` (`unsat`) — proved for all strict subset pairs `a < b`: `subset(b, a) == false` and `impl_subset != inverted_subset`.
+9. `z3:doc_contract_matches_impl` (`unsat`) — proved for all $2^{64}$ set pairs: documented contract matches `Belt.Set.subset(s1, s2) <=> s1 <= s2`.
+10. `real_preorder_and_empty_laws` — exhaustive 16-set / 256-pair / 4,096-triple check passed for reflexivity, antisymmetry, transitivity, empty-set bottom, and `diff`/`intersect`/`union` laws.
+11. `real_argument_order_and_overlap_cases` — all 8 argument-order, strict subset/superset, empty, equal, disjoint, and partial-overlap cases passed.
 
 ### Telling a Real Bug from a Modeling Error
 

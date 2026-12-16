@@ -1,8 +1,8 @@
 ; Formal verification model for Relude_Set.subset
 ;
-; Sync commit: ac98a3d (pre-fix baseline on rescript-v12)
+; Sync commit: eb74bfc (docs(set): fix subset docstring argument order and add unit tests)
 ; Covers:
-;   - src/Relude_Set.res:137-142 (docstring + `let subset = (a, b) => Belt.Set.subset(a, b)`)
+;   - src/Relude_Set.res:137-150 (docstring + `let subset = (a, b) => Belt.Set.subset(a, b)`)
 ;   - src/Relude_Set.res.mjs:64 (`let subset = Belt_Set.subset;`)
 ;
 ; Representation:
@@ -13,7 +13,7 @@
 ;   - inter(a, b) = (bvand a b)
 ;   - diff(a, b)  = (bvand a (bvnot b))
 ;   - impl_subset(s1, s2) : Belt.Set.subset(s1, s2), i.e. s1 <= s2 (every element of s1 is in s2)
-;   - doc_subset(s1, s2)  : pre-fix docstring at src/Relude_Set.res:138 claims s2 <= s1 (inverted!)
+;   - doc_subset(s1, s2)  : fixed docstring at src/Relude_Set.res:138 documents s1 <= s2
 ;
 ; Every check asserts the NEGATION of the desired property:
 ;   unsat => property PROVED for all 2^64 sets
@@ -40,10 +40,10 @@
 (define-fun inverted_subset ((s1 (_ BitVec 64)) (s2 (_ BitVec 64))) Bool
   (= (set_diff s2 s1) empty_set))
 
-; Pre-fix docstring at src/Relude_Set.res:138:
-;   "[subset(s1, s2)] will return [true] if [s2] is a subset of [s1]."
+; Fixed docstring at src/Relude_Set.res:138:
+;   "[subset(s1, s2)] will return [true] if [s1] is a subset of [s2]."
 (define-fun doc_subset ((s1 (_ BitVec 64)) (s2 (_ BitVec 64))) Bool
-  (inverted_subset s1 s2))
+  (= (set_diff s1 s2) empty_set))
 
 ; ----------------------------------------------------------------------------
 ; 1. reflexivity: forall a. impl_subset(a, a)

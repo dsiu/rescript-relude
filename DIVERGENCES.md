@@ -502,3 +502,20 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported name and type (`let toPrecision: (~decimals: int, float) => float`) are unchanged.
 - **Formal verification:** `node verification/float-to-precision-overflow/verify.mjs` (11/11 checks, Z3 `QF_FP` + Node; skill `.claude/skills/verify-float-to-precision-overflow/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_Float_test.res` (`toPrecision (large positive decimals and intermediate product overflow)`, `toPrecision (large negative decimals and underflow)`, and `toPrecision (non-finite inputs and signed zero)`).
+
+---
+
+### 28. `Relude_Set.subset`: Fix inverted upstream docstring and add unit tests (docstring-only fix; runtime behavior matches upstream)
+
+- **PR / Commits:** `fix/set-subset-doc-and-tests` (`eb74bfc`)
+- **Affected function:**
+  - `Relude_Set.subset` and `Relude_Set.WithOrd.subset` ([src/Relude_Set.res](src/Relude_Set.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Set.re:150-155` and `relude/__tests__/Relude_Set_test.re`):**
+  - The runtime implementation delegates directly to `Belt.Set.subset(a, b)`, which returns `true` iff `a` is a subset of `b` (`a ⊆ b`, matching pipe-first `s1->Set.subset(s2)`).
+  - However, upstream's docstring stated `[subset(s1, s2)] will return [true] if [s2] is a subset of [s1].` (inverted argument order), and upstream `__tests__/Relude_Set_test.re` had zero tests for `subset`.
+- **New behavior in this port:**
+  - **Runtime behavior is unchanged** and preserves 100% upstream parity (`Belt.Set.subset(a, b)` checks `a ⊆ b`).
+  - Fixed `@ocaml.doc` on `Relude_Set.subset` to state `[subset(s1, s2)] will return [true] if [s1] is a subset of [s2].` with `{[ ... ]}` examples demonstrating both `subset(s1, s2) == true` and `subset(s2, s1) == false`.
+- **Public signature impact:** None. Exported name, type (`let subset: (t<'value, 'id>, t<'value, 'id>) => bool`), and compiled `src/Relude_Set.res.mjs` are unchanged.
+- **Formal verification:** `node verification/set-subset/verify.mjs` (11/11 checks, Z3 `QF_BV` + Node; skill `.claude/skills/verify-set-subset/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Set_test.res` (5 new tests covering empty sets, equal sets, strict subset/superset argument order, disjoint sets, and partial overlap).
