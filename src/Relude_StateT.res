@@ -79,20 +79,10 @@ module WithMonad = (M: MONAD) => {
     StateT(sToMAToBS),
     StateT(sToMAS),
   ) => StateT(
-    s => {
-      let mAToBS = sToMAToBS(s)
-      let mAS = sToMAS(s)
-      let f: 's 'a 'b. (
-        ('a => 'b, 's),
-        ('a, 's),
-      ) => (
-        'b,
-        's,
-      ) = // Note: the states from the two sides are not merged here - we take the state from one side or the other.
-      // State is intended to be a sequential data flow, not parallel.
-      ((aToB, _s1), (a, s2)) => (aToB(a), s2)
-      M.apply(M.map(x => f(x, ...), mAToBS), mAS)
-    },
+    s =>
+      M.flat_map(sToMAToBS(s), ((aToB, s1)) =>
+        M.map(((a, s2)) => (aToB(a), s2), sToMAS(s1))
+      ),
   )
 
   let bind: 's 'a 'b. (t<'a, 's>, 'a => t<'b, 's>) => t<'b, 's> = (

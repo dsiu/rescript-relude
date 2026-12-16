@@ -90,15 +90,70 @@ describe("StateT", () => {
     expect(result)->toEqual((500, list{5, 4, 1}))
   })
 
-  test("*> loses state", () => {
+  test("*> threads state sequentially", () => {
     let result =
       Stack.push(1)
       ->\"*>"(Stack.push(2))
       ->\"*>"(Stack.push(3))
       ->(State.runStateT(list{}, _))
-    // Not 100% sure if this is expected behavior, but the applicative behavior throws away the
-    // state on the left side here.  It makes sense, because there is no attempt to merge the states
-    // in apply.  I'll have to compare this with purescript/haskell to be sure.
-    expect(result)->toEqual((3, list{3}))
+    expect(result)->toEqual((3, list{3, 2, 1}))
+  })
+
+  test("apply (<*>, <*, map2) threads state and matches bind", () => {
+    let firstRes =
+      Stack.push(1)
+      ->State.applyFirst(Stack.push(2))
+      ->(State.runStateT(list{}, _))
+    let map2Res =
+      State.map2((a, b) => a * 10 + b, Stack.push(1), Stack.push(2))
+      ->(State.runStateT(list{}, _))
+    let ff = StateT.State.StateT(xs => (a => a + List.length(xs) * 100, list{9, ...xs}))
+    let fa = Stack.push(4)
+    let viaApply = State.apply(ff, fa)->(State.runStateT(list{0}, _))
+    let viaBind = State.bind(ff, f => State.map(f, fa))->(State.runStateT(list{0}, _))
+    expect((firstRes, map2Res, viaApply, viaApply == viaBind))->toEqual((
+      (1, list{2, 1}),
+      (12, list{2, 1}),
+      (104, list{4, 9, 0}),
+      true,
+    ))
+  })
+
+  test("Applicative Interchange and Composition preserve state", () => {
+    let u = StateT.State.StateT(xs => (x => x + List.length(xs), list{10, ...xs}))
+    let v = StateT.State.StateT(xs => (x => x * (List.length(xs) + 1), list{20, ...xs}))
+    let w = StateT.State.StateT(xs => (List.length(xs) + 5, list{30, ...xs}))
+    let compose = (f, g, x) => f(g(x))
+
+    let icLhs = State.apply(u, State.pure(42))->(State.runStateT(list{1}, _))
+    let icRhs = State.apply(State.pure(f => f(42)), u)->(State.runStateT(list{1}, _))
+
+    let compLhs =
+      State.apply(
+        State.apply(State.apply(State.pure(f => g => x => compose(f, g, x)), u), v),
+        w,
+      )->(State.runStateT(list{1}, _))
+    let compRhs = State.apply(u, State.apply(v, w))->(State.runStateT(list{1}, _))
+
+    expect((icLhs, icLhs == icRhs, compLhs, compLhs == compRhs))->toEqual((
+      (43, list{10, 1}),
+      true,
+      (25, list{30, 20, 10, 1}),
+      true,
+    ))
+  })
+
+  test("StateT(Option) apply short-circuits when function computation fails", () => {
+    module StateOpt = StateT.WithMonad(Relude.Option.Monad)
+    let calls = ref(0)
+    let failF = StateOpt.StateT(_ => None)
+    let trackA = StateOpt.StateT(s => {
+      calls := calls.contents + 1
+      Some((s * 2, s + 1))
+    })
+    let resFail = StateOpt.apply(failF, trackA)->(StateOpt.runStateT(10, _))
+    let okF = StateOpt.StateT(s => Some((x => x + 1, s + 5)))
+    let resOk = StateOpt.apply(okF, trackA)->(StateOpt.runStateT(10, _))
+    expect((resFail, calls.contents, resOk))->toEqual((None, 1, Some((31, 16))))
   })
 })

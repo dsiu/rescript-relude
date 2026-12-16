@@ -256,4 +256,97 @@ describe("RWST", () => {
     let result = run({Env.multiplier: 7}, 6, multiplyState)
     expect(result)->toEqual((42, 42, list{"6 * 7 = 42"}))
   })
+
+  test("apply and *> thread state and logs sequentially matching bind", () => {
+    let step1 = RWS.RWST((r, s) =>
+      Identity.pure(
+        RWST.RWSResult.RWSResult(
+          x => x + r.Env.multiplier,
+          s + 10,
+          list{"f:" ++ Int.toString(s)},
+        ),
+      )
+    )
+    let step2 = RWS.RWST((r, s) =>
+      Identity.pure(
+        RWST.RWSResult.RWSResult(s * r.Env.multiplier, s * 2, list{"a:" ++ Int.toString(s)}),
+      )
+    )
+    let env = {Env.multiplier: 3}
+    let viaApply = run(env, 5, RWST_Instance.apply(step1, step2))
+    let viaBind = run(env, 5, RWST_Instance.bind(step1, f => RWST_Instance.map(f, step2)))
+
+    let inc = tag =>
+      RWS.RWST((r, s) =>
+        Identity.pure(
+          RWST.RWSResult.RWSResult(
+            s + r.Env.multiplier,
+            s + r.Env.multiplier,
+            list{tag ++ ":" ++ Int.toString(s)},
+          ),
+        )
+      )
+    let seq = run({Env.multiplier: 2}, 1, inc("a")->\"*>"(inc("b"))->\"*>"(inc("c")))
+
+    expect((viaApply, viaApply == viaBind, seq))->toEqual((
+      (48, 30, list{"f:5", "a:15"}),
+      true,
+      (7, 7, list{"a:1", "b:3", "c:5"}),
+    ))
+  })
+
+  test("Applicative Interchange and Composition preserve state and logs", () => {
+    let u = RWS.RWST((r, s) =>
+      Identity.pure(
+        RWST.RWSResult.RWSResult(x => x + r.Env.multiplier + s, s + 4, list{"u:" ++ Int.toString(s)}),
+      )
+    )
+    let v = RWS.RWST((r, s) =>
+      Identity.pure(
+        RWST.RWSResult.RWSResult(x => x * 2 + r.Env.multiplier, s * 3, list{"v:" ++ Int.toString(s)}),
+      )
+    )
+    let w = RWS.RWST((r, s) =>
+      Identity.pure(
+        RWST.RWSResult.RWSResult(s - r.Env.multiplier, s + 1, list{"w:" ++ Int.toString(s)}),
+      )
+    )
+    let env = {Env.multiplier: 3}
+    let icLhs = run(env, 5, RWST_Instance.apply(u, RWST_Instance.pure(10)))
+    let icRhs = run(env, 5, RWST_Instance.apply(RWST_Instance.pure(f => f(10)), u))
+
+    let compLhs = run(
+      env,
+      5,
+      RWST_Instance.apply(
+        RWST_Instance.apply(
+          RWST_Instance.apply(RWST_Instance.pure(f => g => x => f(g(x))), u),
+          v,
+        ),
+        w,
+      ),
+    )
+    let compRhs = run(env, 5, RWST_Instance.apply(u, RWST_Instance.apply(v, w)))
+
+    expect((icLhs, icLhs == icRhs, compLhs, compLhs == compRhs))->toEqual((
+      (18, 9, list{"u:5"}),
+      true,
+      (59, 28, list{"u:5", "v:9", "w:27"}),
+      true,
+    ))
+  })
+
+  test("RWST(Option) apply short-circuits when function computation fails", () => {
+    module RWSOpt = RWST.WithMonad(Relude.Option.Monad)
+    module RWSOptInst = RWSOpt.WithEnvAndStateAndLog(Env, State, Log)
+    let calls = ref(0)
+    let failF = RWSOpt.RWST((_r, _s) => None)
+    let trackA = RWSOpt.RWST((_r, s) => {
+      calls := calls.contents + 1
+      Some(RWST.RWSResult.RWSResult(s * 2, s + 1, list{"a"}))
+    })
+    let env = {Env.multiplier: 2}
+    let resFail = RWSOptInst.runRWST(env, 10, RWSOptInst.apply(failF, trackA))
+    expect((resFail, calls.contents))->toEqual((None, 0))
+  })
 })
