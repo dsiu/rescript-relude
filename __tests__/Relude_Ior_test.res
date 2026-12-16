@@ -6,7 +6,9 @@ module Ior = Relude_Ior
 open Ior
 
 module That = {
-  type t = Unknown
+  type t =
+    | Unknown
+    | Warning(string)
 }
 
 module IorT = Ior.WithThats(NonEmptyList.SemigroupAny, That)
@@ -229,7 +231,7 @@ describe("Ior", () => {
     list{
       (Ior.this(1), This(2)),
       (Ior.that("Warning"), That("Warning")),
-      (Ior.both(1, "Warning"), This(2)),
+      (Ior.both(1, "Warning"), Both(2, "Warning")),
     },
     ((ior, expected)) => expect(Ior.bind(ior, a => Ior.this(a + 1)))->toEqual(expected),
   )
@@ -239,10 +241,24 @@ describe("Ior", () => {
     list{
       (Ior.this(1), This(2)),
       (Ior.that("Warning"), That("Warning")),
-      (Ior.both(1, "Warning"), This(2)),
+      (Ior.both(1, "Warning"), Both(2, "Warning")),
     },
     ((ior, expected)) => expect(Ior.flatMap(a => Ior.this(a + 1), ior))->toEqual(expected),
   )
+
+  test("bind right identity and associativity", () => {
+    let m = Ior.both(3, "W0")
+    let f = a => Ior.both(a * 2, "W1")
+    let g = a => Ior.this(a + 5)
+    let rightId = (
+      Ior.bind(Ior.this(3), Ior.pure),
+      Ior.bind(Ior.that("W0"), Ior.pure),
+      Ior.bind(m, Ior.pure),
+    )
+    let assocLhs = Ior.bind(Ior.bind(m, f), g)
+    let assocRhs = Ior.bind(m, a => Ior.bind(f(a), g))
+    expect((rightId, assocLhs))->toEqual(((This(3), That("W0"), Both(3, "W0")), assocRhs))
+  })
 
   testAll("fold", list{(Ior.this(1), 10), (Ior.that("2"), 20), (Ior.both(1, "2"), 30)}, ((
     input,
@@ -301,5 +317,59 @@ describe("Ior", () => {
         ->expect
         ->toEqual(That(NonEmptyList.pure(That.Unknown))),
     )
+
+    test("bind preserves and appends That values on Both", () => {
+      let w1 = NonEmptyList.pure(That.Warning("W1"))
+      let w2 = NonEmptyList.pure(That.Warning("W2"))
+      let w12 = NonEmptyList.make(That.Warning("W1"), list{That.Warning("W2")})
+      let bothToThis = IorT.bind(Ior.both(1, w1), a => Ior.this(a + 10))
+      let bothToThat = IorT.bind(Ior.both(1, w1), _ => Ior.that(w2))
+      let bothToBoth = IorT.bind(Ior.both(1, w1), a => Ior.both(a + 10, w2))
+      let flatMapBoth = IorT.flatMap(a => Ior.both(a + 10, w2), Ior.both(1, w1))
+      expect((bothToThis, bothToThat, bothToBoth, flatMapBoth))->toEqual((
+        Both(11, w1),
+        That(w12),
+        Both(11, w12),
+        Both(11, w12),
+      ))
+    })
+
+    test("Monad laws (Left Identity, Right Identity, Associativity)", () => {
+      let w0 = NonEmptyList.pure(That.Warning("W0"))
+      let w1 = NonEmptyList.pure(That.Warning("W1"))
+      let w2 = NonEmptyList.pure(That.Warning("W2"))
+      let f = a => Ior.both(a * 2, w1)
+      let g = a => Ior.both(a + 5, w2)
+      let m = Ior.both(3, w0)
+      let leftId = IorT.bind(IorT.pure(3), f)
+      let rightId = (
+        IorT.bind(Ior.this(3), IorT.pure),
+        IorT.bind(Ior.that(w0), IorT.pure),
+        IorT.bind(m, IorT.pure),
+      )
+      let assocLhs = IorT.bind(IorT.bind(m, f), g)
+      let assocRhs = IorT.bind(m, a => IorT.bind(f(a), g))
+      expect((leftId, rightId, assocLhs))->toEqual((
+        f(3),
+        (This(3), That(w0), m),
+        assocRhs,
+      ))
+    })
+
+    test("Monad-Apply coherence on Both function values", () => {
+      let w1 = NonEmptyList.pure(That.Warning("W1"))
+      let w2 = NonEmptyList.pure(That.Warning("W2"))
+      let ff = Ior.both(a => a + 10, w1)
+      let faThis = Ior.this(5)
+      let faThat = Ior.that(w2)
+      let faBoth = Ior.both(5, w2)
+      let viaApply = (IorT.apply(ff, faThis), IorT.apply(ff, faThat), IorT.apply(ff, faBoth))
+      let viaMonad = (
+        IorT.bind(ff, fn => IorT.map(fn, faThis)),
+        IorT.bind(ff, fn => IorT.map(fn, faThat)),
+        IorT.bind(ff, fn => IorT.map(fn, faBoth)),
+      )
+      expect(viaApply)->toEqual(viaMonad)
+    })
   })
 })
