@@ -202,7 +202,7 @@ describe("Tree", () => {
   test("foldLeft", () =>
     expect(
       testTree2->Tree.foldLeft((acc, value) => acc->List.append(value, _), list{}, _),
-    )->toEqual(list{21, 22, 2, 31, 32, 3, 41, 42, 4, 1})
+    )->toEqual(list{1, 2, 21, 22, 3, 31, 32, 4, 41, 42})
   )
 
   test("foldRight", () =>
@@ -214,14 +214,14 @@ describe("Tree", () => {
   test("Fold_Map", () => {
     module FoldMap = Tree.Foldable.Fold_Map(String.Monoid)
     let actual = FoldMap.fold_map(a => Int.toString(a) ++ "-", testTree2)
-    let expected = "21-22-2-31-32-3-41-42-4-1-"
+    let expected = "1-2-21-22-3-31-32-4-41-42-"
     expect(actual)->toEqual(expected)
   })
 
   test("Fold_Map_Any", () => {
     module FoldMapAny = Tree.Foldable.Fold_Map_Any(List.MonoidAny)
     let actual = FoldMapAny.fold_map(a => list{a * 10, a * 20}, testTree1)
-    let expected = list{20, 40, 30, 60, 10, 20}
+    let expected = list{10, 20, 20, 40, 30, 60}
     expect(actual)->toEqual(expected)
   })
 
@@ -238,6 +238,37 @@ describe("Tree", () => {
     )
     let expected = Some(2)
     expect(actual)->toEqual(expected)
+  })
+
+  test("toList and toArray match toNonEmptyList in pre-order", () => {
+    let expected = list{1, 2, 21, 22, 3, 31, 32, 4, 41, 42}
+    let fromList = testTree2->Tree.toList
+    let fromArray = testTree2->Tree.toArray->List.fromArray
+    let fromNel = testTree2->Tree.toNonEmptyList->NonEmpty.List.toList
+    let singletonMatch = Tree.pure(42)->Tree.toList == Tree.pure(42)->Tree.toArray->List.fromArray
+    expect((fromList, fromArray, fromNel, singletonMatch))->toEqual((
+      expected,
+      expected,
+      expected,
+      true,
+    ))
+  })
+
+  test("foldLeft and foldRight duality and Fold_Map_Plus root-first order", () => {
+    module FoldMapPlus = Tree.Foldable.Fold_Map_Plus(Option.Plus)
+    let foldLeftRev = testTree2->Tree.foldLeft((acc, v) => list{v, ...acc}, list{}, _)
+    let foldRightRev = testTree2->Tree.foldRight((v, acc) => acc->List.append(v, _), list{}, _)
+    let nonAssoc =
+      testTree1->Tree.foldLeft((acc, v) => "(" ++ acc ++ "," ++ Int.toString(v) ++ ")", "0", _)
+    let evenTree = Tree.make(2, list{Tree.pure(4), Tree.pure(6)})
+    let firstEvenPlus = FoldMapPlus.fold_map(a => mod(a, 2) == 0 ? Some(a) : None, evenTree)
+    let firstEvenFind = evenTree->Tree.find(a => mod(a, 2) == 0, _)
+    expect((foldLeftRev == foldRightRev, nonAssoc, firstEvenPlus, firstEvenFind))->toEqual((
+      true,
+      "(((0,1),2),3)",
+      Some(2),
+      Some(2),
+    ))
   })
 
   test("unfold", () => {

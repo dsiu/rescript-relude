@@ -11,20 +11,22 @@ module EnumExtensions = (E: Relude_Interface.ENUM) => {
   values (inclusive)
   ")
   let fromToAsList: (~start: E.t, ~finish: E.t) => list<E.t> = (~start, ~finish) => {
-    let rec go = (acc, current) =>
+    let rec go = (acc, current) => {
+      let nextAcc = list{current, ...acc}
       switch E.compare(current, finish) {
-      | #equal_to => listAppend(current, acc)
+      | #equal_to => List.reverse(nextAcc)
       | #less_than =>
         switch E.succ(current) {
-        | Some(next) => go(listAppend(current, acc), next)
-        | None => listAppend(current, acc)
+        | Some(next) => go(nextAcc, next)
+        | None => List.reverse(nextAcc)
         }
       | #greater_than =>
         switch E.pred(current) {
-        | Some(prev) => go(listAppend(current, acc), prev)
-        | None => listAppend(current, acc)
+        | Some(prev) => go(nextAcc, prev)
+        | None => List.reverse(nextAcc)
         }
       }
+    }
     go(list{}, start)
   }
 
@@ -33,11 +35,13 @@ module EnumExtensions = (E: Relude_Interface.ENUM) => {
   including the start). Warning: the resulting list could be unbounded here.
   ")
   let upFromAsList: E.t => list<E.t> = start => {
-    let rec go: (list<E.t>, E.t) => list<E.t> = (acc, current) =>
+    let rec go: (list<E.t>, E.t) => list<E.t> = (acc, current) => {
+      let nextAcc = list{current, ...acc}
       switch E.succ(current) {
-      | Some(next) => go(listAppend(current, acc), next)
-      | None => listAppend(current, acc)
+      | Some(next) => go(nextAcc, next)
+      | None => List.reverse(nextAcc)
       }
+    }
     switch E.succ(start) {
     | Some(next) => go(list{}, next)
     | None => list{}
@@ -49,11 +53,13 @@ module EnumExtensions = (E: Relude_Interface.ENUM) => {
   (including the start). Warning: the resulting list could be unbounded here.
   ")
   let upFromIncludingAsList: E.t => list<E.t> = start => {
-    let rec go: (list<E.t>, E.t) => list<E.t> = (acc, current) =>
+    let rec go: (list<E.t>, E.t) => list<E.t> = (acc, current) => {
+      let nextAcc = list{current, ...acc}
       switch E.succ(current) {
-      | Some(next) => go(listAppend(current, acc), next)
-      | None => listAppend(current, acc)
+      | Some(next) => go(nextAcc, next)
+      | None => List.reverse(nextAcc)
       }
+    }
     go(list{}, start)
   }
 
@@ -62,11 +68,13 @@ module EnumExtensions = (E: Relude_Interface.ENUM) => {
   including the start). Warning: the resulting list could be unbounded here.
   ")
   let downFromAsList: E.t => list<E.t> = start => {
-    let rec go: (list<E.t>, E.t) => list<E.t> = (acc, current) =>
+    let rec go: (list<E.t>, E.t) => list<E.t> = (acc, current) => {
+      let nextAcc = list{current, ...acc}
       switch E.pred(current) {
-      | Some(prev) => go(listAppend(current, acc), prev)
-      | None => listAppend(current, acc)
+      | Some(prev) => go(nextAcc, prev)
+      | None => List.reverse(nextAcc)
       }
+    }
     switch E.pred(start) {
     | Some(next) => go(list{}, next)
     | None => list{}
@@ -78,11 +86,13 @@ module EnumExtensions = (E: Relude_Interface.ENUM) => {
   (including the start). Warning: the resulting list could be unbounded here.
   ")
   let downFromIncludingAsList: E.t => list<E.t> = start => {
-    let rec go: (list<E.t>, E.t) => list<E.t> = (acc, current) =>
+    let rec go: (list<E.t>, E.t) => list<E.t> = (acc, current) => {
+      let nextAcc = list{current, ...acc}
       switch E.pred(current) {
-      | Some(prev) => go(listAppend(current, acc), prev)
-      | None => listAppend(current, acc)
+      | Some(prev) => go(nextAcc, prev)
+      | None => List.reverse(nextAcc)
       }
+    }
     go(list{}, start)
   }
 }
