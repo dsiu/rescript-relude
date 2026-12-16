@@ -1,9 +1,8 @@
 ; Formal SMT-LIB2 model of strict full-string numeric parsing in Relude
-; Source (pre-fix baseline ac98a3d):
-;   - src/Relude_Int.res:249    (Int.fromString)
-;   - src/Relude_Float.res:324  (Float.fromString)
-;   - src/Relude_String.res:761 (String.toInt)
-;   - src/Relude_String.res:788 (String.toFloat)
+; Source (sync commit 8a00f21):
+;   - src/Relude_Int.res:249-274    (Int.fromString)
+;   - src/Relude_Float.res:324-334  (Float.fromString)
+;   - src/Relude_String.res:761,788 (String.toInt, String.toFloat)
 ;
 ; Run with: z3 -smt2 verification/strict-numeric-parsing/model.smt2
 ;
@@ -35,17 +34,17 @@
 (set-logic QF_SLIA)
 
 ; ============================================================================
-; Current Implementation Under Verification (pre-fix baseline ac98a3d)
+; Current Implementation Under Verification (post-fix sync commit 8a00f21)
 ; ============================================================================
 
 (define-fun impl_int_strict () Bool
-  false)
+  true)
 
 (define-fun impl_float_strict () Bool
-  false)
+  true)
 
 (define-fun impl_string_delegates () Bool
-  false)
+  true)
 
 ; ============================================================================
 ; Regular-Expression Grammars

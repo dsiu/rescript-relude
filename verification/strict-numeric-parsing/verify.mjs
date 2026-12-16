@@ -6,9 +6,9 @@
  *   - Relude_String.toInt
  *   - Relude_String.toFloat
  *
- * Sync commit: ac98a3d (pre-fix baseline on rescript-v12)
- * Covers: src/Relude_Int.res:249
- *         src/Relude_Float.res:324
+ * Sync commit: 8a00f21 (fix(int,float,string): restore strict full-string numeric parsing)
+ * Covers: src/Relude_Int.res:249-274
+ *         src/Relude_Float.res:324-334
  *         src/Relude_String.res:761,788
  *         (compiled to src/Relude_{Int,Float,String}.res.mjs)
  *
@@ -51,7 +51,7 @@ function fmtOpt(v) {
 }
 
 // ============================================================================
-// 1. Code-to-model sync check (pre-fix baseline)
+// 1. Code-to-model sync check (post-fix)
 // ============================================================================
 console.log("=== 1. Code-to-Model Sync Check ===");
 {
@@ -77,26 +77,48 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     syncIssues.push("Relude_String.toFloat export is missing or not a function");
   }
 
-  if (!intRes.includes("let fromString: string => option<int> = Int.fromString(_)")) {
-    syncIssues.push("src/Relude_Int.res `fromString` no longer matches pre-fix baseline");
+  if (
+    !intRes.includes('let decimalIntRegex = %re("/^[+-]?[0-9]+$/")') ||
+    !intRes.includes('let hexIntRegex = %re("/^[+-]?0[xX][0-9a-fA-F]+$/")') ||
+    !intRes.includes('let octalIntRegex = %re("/^[+-]?0[oO][0-7]+$/")') ||
+    !intRes.includes('let binaryIntRegex = %re("/^[+-]?0[bB][01]+$/")') ||
+    !intRes.includes("Int.fromString(s, ~radix=10)") ||
+    !intRes.includes("Int.fromString(s, ~radix=16)") ||
+    !intRes.includes("Int.fromString(~radix=8)") ||
+    !intRes.includes("Int.fromString(~radix=2)")
+  ) {
+    syncIssues.push("src/Relude_Int.res `fromString` missing expected strict regex/radix checks");
   }
-  if (!intMjs.includes("Stdlib_Int.fromString(__x, undefined)")) {
-    syncIssues.push("src/Relude_Int.res.mjs `fromString` no longer matches pre-fix baseline");
+  if (
+    !intMjs.includes("Stdlib_Int.fromString(s, 10)") ||
+    !intMjs.includes("Stdlib_Int.fromString(s, 16)") ||
+    !intMjs.includes("Stdlib_Int.fromString(s.replace(octalPrefixRegex, \"\"), 8)") ||
+    !intMjs.includes("Stdlib_Int.fromString(s.replace(binaryPrefixRegex, \"\"), 2)")
+  ) {
+    syncIssues.push("src/Relude_Int.res.mjs `fromString` missing expected compiled strict radix paths");
   }
-  if (!floatRes.includes("let fromString: string => option<float> = Float.fromString")) {
-    syncIssues.push("src/Relude_Float.res `fromString` no longer matches pre-fix baseline");
+  if (
+    !floatRes.includes(
+      '"/^[+-]?(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?|Infinity)$/"'
+    ) ||
+    !floatRes.includes("switch RegExp.test(strictFloatRegex, s)")
+  ) {
+    syncIssues.push("src/Relude_Float.res `fromString` missing expected strict float regex check");
   }
-  if (!floatMjs.includes("let fromString = Stdlib_Float.fromString;")) {
-    syncIssues.push("src/Relude_Float.res.mjs `fromString` no longer matches pre-fix baseline");
+  if (!floatMjs.includes("if (strictFloatRegex.test(s))") || !floatMjs.includes("Stdlib_Float.fromString(s)")) {
+    syncIssues.push("src/Relude_Float.res.mjs `fromString` missing expected compiled strict float check");
   }
-  if (!stringRes.includes("let toInt: string => option<int> = Int.fromString(_)")) {
-    syncIssues.push("src/Relude_String.res `toInt` no longer matches pre-fix baseline");
+  if (!stringRes.includes("let toInt: string => option<int> = Relude_Int.fromString")) {
+    syncIssues.push("src/Relude_String.res `toInt` does not delegate to Relude_Int.fromString");
   }
-  if (!stringRes.includes("let toFloat: string => option<float> = Float.fromString(_)")) {
-    syncIssues.push("src/Relude_String.res `toFloat` no longer matches pre-fix baseline");
+  if (!stringRes.includes("let toFloat: string => option<float> = Relude_Float.fromString")) {
+    syncIssues.push("src/Relude_String.res `toFloat` does not delegate to Relude_Float.fromString");
   }
-  if (!stringMjs.includes("Stdlib_Int.fromString(__x, undefined)") || !stringMjs.includes("let toFloat = Stdlib_Float.fromString;")) {
-    syncIssues.push("src/Relude_String.res.mjs `toInt`/`toFloat` no longer match pre-fix baseline");
+  if (
+    !stringMjs.includes("let toInt = Relude_Int.fromString;") ||
+    !stringMjs.includes("let toFloat = Relude_Float.fromString;")
+  ) {
+    syncIssues.push("src/Relude_String.res.mjs `toInt`/`toFloat` do not delegate to Relude_Int/Relude_Float");
   }
 
   record(
@@ -104,7 +126,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "src/Relude_{Int,Float,String}.res and .res.mjs match modeled pre-fix baseline"
+      ? "src/Relude_{Int,Float,String}.res and .res.mjs match modeled post-fix strict parsers"
       : syncIssues.join("; ")
   );
 }
