@@ -1,7 +1,7 @@
 # Formal Verification & Bug-Fix Progress
 
 **Last updated:** 2026-12-16
-**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PRs #25–#29 merges `ffd1a6c`..`081faf8`)
+**Branch:** `rescript-v12` (synced with `origin/rescript-v12` after PR #30 merge `70793eb`)
 **Original Relude reference repo:** `/Users/dsiu/code/playground/relude`
 
 ---
@@ -39,7 +39,7 @@ Follow this exact workflow for every fix in subsequent sessions:
 
 ---
 
-## Completed Fixes (26 Bug-Fix PRs Merged, 282/282 Verification Checks Passing)
+## Completed Fixes (27 Bug-Fix PRs Merged, 293/293 Verification Checks Passing)
 
 | PR | Merge Commit | Module / Scope | Upstream? | Formal Verification Suite | Checks |
 |---|---|---|---|---|---|
@@ -69,11 +69,12 @@ Follow this exact workflow for every fix in subsequent sessions:
 | [#27](https://github.com/dsiu/rescript-relude/pull/27) | `2e1e16c` | `Relude_Free_Applicative.foldFree`: preserve Free Applicative Homomorphism and left-to-right error/effect accumulation order | Yes | `verification/free-applicative-foldfree-order/verify.mjs` | 11/11 PASS |
 | [#28](https://github.com/dsiu/rescript-relude/pull/28) | `bb3d3bf` | `Relude_Int.rangeAsList`/`rangeAsArray` & `Relude_Extensions_Enum`: tail-recursive $O(n)$ builders ($O(1)$ stack, 50k+ safe) eliminating $O(n^2)$ `listAppend` | Yes | `verification/int-range-and-enum-tail-rec/verify.mjs` | 10/10 PASS |
 | [#29](https://github.com/dsiu/rescript-relude/pull/29) | `081faf8` | `Relude_StateT.apply` & `Relude_RWST.applyWithAppendLog`: thread state sequentially via `M.flat_map` + `M.map`, restoring Applicative Interchange & Monad-Apply coherence | Yes | `verification/statet-rwst-apply-state-threading/verify.mjs` | 12/12 PASS |
+| [#30](https://github.com/dsiu/rescript-relude/pull/30) | `70793eb` | `Relude_Float.toPrecision`: prevent `NaN`/`±Infinity` overflow & underflow across all 32-bit `decimals` (including `>= 309`, `<= -309`, `Int.bottom`, subnormals, `±Number.MAX_VALUE`) | Yes | `verification/float-to-precision-overflow/verify.mjs` | 11/11 PASS |
 
-Current baseline on `rescript-v12` (`081faf8`):
+Current baseline on `rescript-v12` (`70793eb`):
 - **Build:** 193/193 modules compiled, 0 warnings.
-- **Jest:** 48/48 suites passed (2510 passed, 9 skipped, 2519 total).
-- **Formal verifiers:** 282/282 checks passed across 26 suites (`yarn verify`), all 26 `SKILL.md` sync-commit diffs empty.
+- **Jest:** 48/48 suites passed (2513 passed, 9 skipped, 2522 total).
+- **Formal verifiers:** 293/293 checks passed across 27 suites (`yarn verify`), all 27 `SKILL.md` sync-commit diffs empty.
 - **CI & Verification Infrastructure PRs Merged:**
   - [#14](https://github.com/dsiu/rescript-relude/pull/14) (`b61443b`): Added Node.js `26.x` to GitHub Actions CI matrix.
   - [#16](https://github.com/dsiu/rescript-relude/pull/16) (`6253bfd`): Added `yarn verify` script in `package.json` and Z3 installation + `yarn verify` gate in `.github/workflows/node.js.yml`.
@@ -83,15 +84,11 @@ Current baseline on `rescript-v12` (`081faf8`):
 
 ## Remaining Candidate Fixes (Prioritized)
 
-All 7 Tier 1 candidates (PRs #18–#24) and 5 of 6 Tier 2 candidates (PRs #25–#29) have been implemented, formally verified, tested in Jest, and merged. Remaining candidates from the `1017f33` codebase audit:
-
-### Tier 2 — Remaining (Open PR Pending Deeper Review)
-
-10. **`Relude_Float.toPrecision` (`src/Relude_Float.res:241-245`) [Upstream]:** Overflows/underflows finite floats to `NaN`/`Infinity` (`decimals >= 309`, `<= -324`, or `1e307` with `decimals = 2`). *(Open PR [#30](https://github.com/dsiu/rescript-relude/pull/30) on `fix/float-to-precision-overflow`, pending further review before merge.)*
+All 7 Tier 1 candidates (PRs #18–#24) and all 6 Tier 2 candidates (PRs #25–#30) have been implemented, formally verified, tested in Jest, and merged. Remaining candidates from the `1017f33` codebase audit:
 
 ### Tier 3 — Secondary / Design-Decision Candidates
 
-- **Strict parsing v12 regression:** `Int.fromString` (`src/Relude_Int.res:241`), `Float.fromString` (`src/Relude_Float.res:282`), `String.toInt`/`toFloat` (`src/Relude_String.res:757-784`) accept trailing junk (`"3z"`, `"3.14a"`; 5 `Skip.test`s).
+- **Strict parsing v12 regression:** `Int.fromString` (`src/Relude_Int.res:241`), `Float.fromString` (`src/Relude_Float.res:324`), `String.toInt`/`toFloat` (`src/Relude_String.res:757-784`) accept trailing junk (`"3z"`, `"3.14a"`; 5 `Skip.test`s).
 - **`Relude_AsyncData.bind` (`src/Relude_AsyncData.res:460-466`) / `Relude_AsyncResult.bind` (`src/Relude_AsyncResult.res:458-466`):** Violate Monad Right Identity on `Reloading(a)` (explicitly tested upstream).
 - **`Relude_TreeZipper.findUp` (`src/Relude_TreeZipper.res:682-712`):** Re-enters focus & descendants; O(h·N) redundant traversal on misses.
 - **`Relude_Decimal.multiply` / `divide` (`src/Relude_Decimal.res:157-179`):** Unimplemented stubs silently returning `lhs`; `normalize` / `tenToThePowerOfPositive` 32-bit int overflow (`src/Relude_Decimal.res:95-118`).
@@ -102,4 +99,4 @@ All 7 Tier 1 candidates (PRs #18–#24) and 5 of 6 Tier 2 candidates (PRs #25–
 ## How to Resume in a New Session
 
 Start a new session with:
-> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then review open PR #30 (`Relude_Float.toPrecision`) and Tier 3 candidates following the established 3-commit PR workflow in `PROGRESS.md`.
+> Read `PROGRESS.md`, `DIVERGENCES.md`, and `AGENTS.md`, then review and prioritize the remaining Tier 3 candidates following the established 3-commit PR workflow in `PROGRESS.md`.
