@@ -438,3 +438,23 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported module shapes, functor signatures (`let foldFree: 'a. t<'a> => A.t<'a>`), and `.res.mjs` exports are unchanged.
 - **Formal verification:** `node verification/free-applicative-foldfree-order/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node; skill `.claude/skills/verify-free-applicative-foldfree-order/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_Free_Applicative_test.res` (updated `validateUser error` resolving upstream `// TODO`, plus 3 new tests covering Applicative Homomorphism, left-to-right effect evaluation trace, partial error order, and `Pure`/`liftF`/`map` laws).
+
+---
+
+### 25. `Relude_Int.rangeAsList` / `rangeAsArray` & `Relude_Extensions_Enum`: Tail-recursive $O(1)$-stack, $O(n)$-time builders (upstream bug fix)
+
+- **PR / Commits:** `fix/int-range-and-enum-tail-rec` (`14adf7f`)
+- **Affected functions:**
+  - `Relude_Int.rangeAsList`, `Relude_Int.rangeAsArray` ([src/Relude_Int.res](src/Relude_Int.res))
+  - `Relude_Extensions_Enum.EnumExtensions.{fromToAsList,upFromAsList,upFromIncludingAsList,downFromAsList,downFromIncludingAsList}` ([src/extensions/Relude_Extensions_Enum.res](src/extensions/Relude_Extensions_Enum.res))
+  - Inherited by `Relude_Int`, `Relude_Bool`, `Relude_Ordering`, `Relude_Unit`, `Relude_Extensions_BoundedEnum` (including `inverseMap*` staging), `Relude_Array.zipWithIndex`, and `Relude_SequenceZipper`.
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Int.re:94-120` and `relude/src/extensions/Relude_Extensions_Enum.re:1-97`):**
+  - `Relude_Int.rangeAsList` used non-tail-recursive `list{start, ...rangeAsList(start + 1, end_)}` and `Relude_Int.rangeAsArray` used non-tail-recursive `Relude_Array_Instances.concat([start], rangeAsArray(start + 1, end_))`, throwing `RangeError: Maximum call stack size exceeded` at ~10k–20k elements and performing $O(n^2)$ array copies in `rangeAsArray`.
+  - All five list builders in `Relude_Extensions_Enum.EnumExtensions` appended to the tail of the accumulator via `listAppend(current, acc)` (`List.concat(acc, list{current})`) on every iteration, causing $O(n^2)$ time and cons-cell allocations (contradicting `BoundedEnum.inverseMap*`'s documented $O(n)$ staging).
+- **New behavior in this port:**
+  - `Relude_Int.rangeAsList` iterates tail-recursively backwards from `end_ - 1` down to `start`, stopping when `current <= start` before decrementing (safe at `Int.bottom` and `Int.top`, single-pass $O(n)$ time, $O(1)$ stack, no `List.reverse` needed).
+  - `Relude_Int.rangeAsArray` guards `start >= end_` and builds the array in a single $O(n)$ pass via `Array.fromInitializer(~length=end_ - start, i => start + i)` ($O(1)$ stack).
+  - All five `Relude_Extensions_Enum.EnumExtensions` functions accumulate via $O(1)$ prepend (`let nextAcc = list{current, ...acc}`) and call `List.reverse(nextAcc)` once upon termination ($O(n)$ time and $O(1)$ stack); top-level `listAppend` is retained to preserve `.res.mjs` export parity.
+- **Public signature impact:** None. Exported names, functor signatures, and `.res.mjs` exports are unchanged.
+- **Formal verification:** `node verification/int-range-and-enum-tail-rec/verify.mjs` (10/10 checks, Z3 `QF_NIA` + Node including 50,000-element stack-safety and linear-scaling checks; skill `.claude/skills/verify-int-range-and-enum-tail-rec/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Int_test.res` (`rangeAsList and rangeAsArray boundary and empty ranges`, `rangeAsList and rangeAsArray large ranges are stack-safe`) and `__tests__/extensions/Relude_Extensions_Enum_test.res` (`large enum builders are stack-safe and O(n)`).
