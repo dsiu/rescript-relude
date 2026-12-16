@@ -321,7 +321,17 @@ if the input string is a valid floating point number or [None] otherwise.
   Float.fromString(\"3.4.5\") == None;
 ]}
 ")
-let fromString: string => option<float> = Float.fromString
+let fromString: string => option<float> = {
+  let strictFloatRegex = %re(
+    "/^[+-]?(?:(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|Infinity)$/"
+  )
+
+  s =>
+    switch RegExp.test(strictFloatRegex, s) {
+    | true => Float.fromString(s)
+    | false => None
+    }
+}
 
 module Additive = {
   include BsBastet.Float.Additive
