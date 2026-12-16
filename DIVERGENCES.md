@@ -420,3 +420,21 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported names, functor shapes, `rescript-tools doc` signatures, and `.res.mjs` exports are unchanged.
 - **Formal verification:** `node verification/ior-monad-preserve-that/verify.mjs` (11/11 checks, quantifier-free Z3 ADT + `String`/`str.++` semigroup proofs + Node runtime suites; skill `.claude/skills/verify-ior-monad-preserve-that/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_Ior_test.res` (updated `bind` / `flatMap` `Both` expectations from `This(2)` to `Both(2, "Warning")`, plus 4 new tests covering top-level Right Identity & Associativity, `WithThats` `Both` preservation/append, Monad laws, and Monad-Apply coherence).
+
+---
+
+### 24. `Relude_Free_Applicative.foldFree`: Preserve Applicative Homomorphism and left-to-right effect/error order (upstream bug fix)
+
+- **PR / Commits:** `fix/free-applicative-foldfree-order` (`ca3c0e4`)
+- **Affected functions:**
+  - `Relude_Free_Applicative.WithFunctor.WithApplicative.WithNT.foldFree` ([src/Relude_Free_Applicative.res](src/Relude_Free_Applicative.res))
+  - `Relude_Free_Applicative.WithFunctor.WithApplicativeAndNT.foldFree` ([src/Relude_Free_Applicative.res](src/Relude_Free_Applicative.res), delegates to `WithApplicative(A).WithNT(NT)`)
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Free_Applicative.re:83-88`):**
+  - The `Apply(fx, freeXToA)` arm called `A.apply(foldFree(freeXToA), NT.f(fx))`, evaluating the continuation `foldFree(freeXToA)` on the left and the head effect `NT.f(fx)` on the right.
+  - This violated the Free Applicative Homomorphism law (`foldFree(apply(u, v)) != A.apply(foldFree(u), foldFree(v))`) and reversed accumulated errors/effects for every non-commutative target `Applicative` (noted by a `// TODO` in upstream `Relude_Free_Applicative_test.re:117` where `validateUser("", "", "abc")` returned errors in `[age, last, first]` order).
+- **New behavior in this port:**
+  - The `Apply(fx, freeXToA)` arm executes `A.apply(A.map(x => xToA => xToA(x), NT.f(fx)), foldFree(freeXToA))`, placing `NT.f(fx)` on the left of `A.apply` and `foldFree(freeXToA)` on the right.
+  - Restores the Free Applicative Homomorphism law (`foldFree(apply(u, v)) == A.apply(foldFree(u), foldFree(v))`), `Pure`/`liftF`/`map` preservation, and left-to-right effect and error accumulation order (`[first, last, age]` for `validateUser("", "", "abc")`).
+- **Public signature impact:** None. Exported module shapes, functor signatures (`let foldFree: 'a. t<'a> => A.t<'a>`), and `.res.mjs` exports are unchanged.
+- **Formal verification:** `node verification/free-applicative-foldfree-order/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node; skill `.claude/skills/verify-free-applicative-foldfree-order/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Free_Applicative_test.res` (updated `validateUser error` resolving upstream `// TODO`, plus 3 new tests covering Applicative Homomorphism, left-to-right effect evaluation trace, partial error order, and `Pure`/`liftF`/`map` laws).
