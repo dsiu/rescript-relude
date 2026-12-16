@@ -105,4 +105,48 @@ describe("Set", () => {
       fromList(list{1, 2, 3})->(mergeMany([2, 3, 4], _))->eq(fromList(list{1, 2, 3, 4}))
     })->toEqual(true)
   )
+
+  test("subset (empty sets)", () =>
+    expect({
+      open IntSet
+      let nonEmpty = fromList(list{1, 2})
+      (subset(empty, empty), subset(empty, nonEmpty), subset(nonEmpty, empty))
+    })->toEqual((true, true, false))
+  )
+
+  test("subset (equal sets)", () =>
+    expect({
+      open IntSet
+      let s1 = fromList(list{1, 2, 3})
+      let s2 = fromList(list{3, 1, 2, 2})
+      (subset(s1, s1), subset(s1, s2), subset(s2, s1))
+    })->toEqual((true, true, true))
+  )
+
+  test("subset (strict subset and strict superset argument order)", () =>
+    expect({
+      open IntSet
+      let small = fromList(list{1, 2})
+      let large = fromList(list{1, 2, 3})
+      (subset(small, large), subset(large, small), small->subset(large), large->subset(small))
+    })->toEqual((true, false, true, false))
+  )
+
+  test("subset (disjoint sets)", () =>
+    expect({
+      open IntSet
+      let s1 = fromList(list{1, 2})
+      let s2 = fromList(list{3, 4})
+      (subset(s1, s2), subset(s2, s1))
+    })->toEqual((false, false))
+  )
+
+  test("subset (partial overlap)", () =>
+    expect({
+      open IntSet
+      let s1 = fromList(list{1, 2})
+      let s2 = fromList(list{2, 3})
+      (subset(s1, s2), subset(s2, s1))
+    })->toEqual((false, false))
+  )
 })
