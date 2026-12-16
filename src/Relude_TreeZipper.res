@@ -684,23 +684,22 @@ and findUp: 'a. ('a => bool, t<'a>) => option<t<'a>> = (pred, zipper) =>
   ->moveUp
   ->(Relude_Option.flatMap(parentZipper =>
       parentZipper
-      ->(findLeftOrRight(pred, _))
+      ->(findInFocus(pred, _))
+      ->(
+        Relude_Option.orElseLazy(
+          ~fallback=() => parentZipper->(findLeftOrRight(~checkFocus=false, pred, _)),
+          _,
+        )
+      )
       ->(Relude_Option.orElseLazy(~fallback=() => parentZipper->(findUp(pred, _)), _))
     , _))
-// TODO: I think this is repeatedly searching some of the same values as we move up
 
 @ocaml.doc("
 Attempts to find a value by moving down a level, then searching left and right on the child level,
 then progressing downward.
 ")
 and findDown: 'a. ('a => bool, t<'a>) => option<t<'a>> = (pred, zipper) =>
-  zipper
-  ->moveDown
-  ->(Relude_Option.flatMap(childZipper =>
-      childZipper
-      ->(findRight(pred, _))
-      ->(Relude_Option.orElseLazy(~fallback=() => childZipper->(findDown(pred, _)), _))
-    , _))
+  zipper->moveDown->(Relude_Option.flatMap(findRight(pred, ...), _))
 
 @ocaml.doc("
 Attempts to find a value anywhere in the zipper, left/right/up/down
@@ -709,7 +708,6 @@ and find: 'a. ('a => bool, t<'a>) => option<t<'a>> = (pred, zipper) =>
   zipper
   ->(findLeftOrRight(pred, _))
   ->(Relude_Option.orElseLazy(~fallback=() => zipper->(findUp(pred, _)), _))
-  ->(Relude_Option.orElseLazy(~fallback=() => zipper->(findDown(pred, _)), _))
 
 @ocaml.doc("
 Inserts a new tree, and pushes the current focus to the left
