@@ -7,7 +7,7 @@ description: "Formally verify Relude_Ior.bind and Relude_Ior.WithThats.Monad.fla
 
 ## Property & Harm
 
-- **Property:** `Relude_Ior.WithThats.Monad.flat_map` (`src/Relude_Ior.res:395-400`) and top-level `Relude_Ior.bind` (`src/Relude_Ior.res:252-262`) must satisfy:
+- **Property:** `Relude_Ior.WithThats.Monad.flat_map` (`src/Relude_Ior.res:400-416`) and top-level `Relude_Ior.bind` (`src/Relude_Ior.res:252-267`) must satisfy:
   1. **`WithThats.Monad` `Both` semantics:** When input is `Both(a, b1)` and `f(a)` returns:
      - `This(a2)` -> `Both(a2, b1)` (preserve `b1`)
      - `That(b2)` -> `That(Thats.append(b1, b2))` (combine `b1` and `b2` in order)
