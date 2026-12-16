@@ -135,9 +135,17 @@ Note: The argument order is significant for this function.
 let diff: (t<'value, 'id>, t<'value, 'id>) => t<'value, 'id> = (a, b) => Belt.Set.diff(a, b)
 
 @ocaml.doc("
-[subset(s1, s2)] will return [true] if [s2] is a subset of [s1].
+[subset(s1, s2)] will return [true] if [s1] is a subset of [s2].
 
 Note: The argument order is significant for this function.
+
+{[
+  let s1 = fromList(list{1, 2})
+  let s2 = fromList(list{1, 2, 3})
+
+  subset(s1, s2) == true
+  subset(s2, s1) == false
+]}
 ")
 let subset: (t<'value, 'id>, t<'value, 'id>) => bool = (a, b) => Belt.Set.subset(a, b)
 
