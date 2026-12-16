@@ -18,12 +18,12 @@ description: "Formally verify Relude_TreeZipper.findUp, findDown, and find singl
 
 ## Coverage and Sync Commit
 
-- **Sync commit:** `ac98a3d` (pre-fix baseline on `rescript-v12`)
+- **Sync commit:** `d62a824` (`fix(tree-zipper): avoid redundant subtree traversal in findUp`)
 - **Covered source files and functions:**
   - `src/Relude_TreeZipper.res` (compiled to `src/Relude_TreeZipper.res.mjs`):
-    - `findUp` (`src/Relude_TreeZipper.res:682-690`, compiled `src/Relude_TreeZipper.res.mjs:462-468`)
-    - `findDown` (`src/Relude_TreeZipper.res:696-703`, compiled `src/Relude_TreeZipper.res.mjs:483-489`)
-    - `find` (`src/Relude_TreeZipper.res:708-712`, compiled `src/Relude_TreeZipper.res.mjs:491-495`)
+    - `findUp` (`src/Relude_TreeZipper.res:682-695`, compiled `src/Relude_TreeZipper.res.mjs:462-469`)
+    - `findDown` (`src/Relude_TreeZipper.res:701-702`, compiled `src/Relude_TreeZipper.res.mjs:484-487`)
+    - `find` (`src/Relude_TreeZipper.res:707-710`, compiled `src/Relude_TreeZipper.res.mjs:489-492`)
 - **Verification artifacts:**
   - `verification/tree-zipper-find-up/model.smt2` — Z3 SMT-LIB2 (`QF_LIA`) model checking no-reentry, single-visit ancestors, disjoint partition with `findLeftOrRight`, single-visit `findDown`, exact tree-size `find`, and root zero-visit base case
   - `verification/tree-zipper-find-up/verify.mjs` — Standalone zero-dependency Node ESM runner (runs code-to-model sync check, Z3 model checks, and real-code checks against compiled `src/Relude_TreeZipper.res.mjs`)
@@ -33,7 +33,7 @@ description: "Formally verify Relude_TreeZipper.findUp, findDown, and find singl
 Run:
 
 ```bash
-git diff ac98a3d -- src/Relude_TreeZipper.res
+git diff d62a824 -- src/Relude_TreeZipper.res
 ```
 
 If the diff touches `findUp`, `findDown`, `find`, or the helper search functions (`findInFocus`, `findInFocusAndChildren`, `findLeft`, `findRight`, `findLeftOrRight`), run Step 2. If `git diff` is empty, the verification is already in sync with the code.
@@ -52,22 +52,20 @@ Requirements: `z3` and `node`. Runtime is under 1 second.
 
 The suite runs 11 checks and exits `0` only when all 11 pass, or `1` when any check fails.
 
-### Pre-fix baseline at sync commit `ac98a3d` (2 PASS, 9 FAIL)
+### Baseline at sync commit `d62a824` (11 PASS, 0 FAIL)
 
-**Passing checks (2):**
-1. `code_to_model_sync` — confirms `src/Relude_TreeZipper.{res,res.mjs}` matches the modeled pre-fix baseline.
-2. `z3:find_up_root_zero_visits` (`unsat`) — proved: `findUp` at root performs 0 visits.
-
-**Failing checks (9 — confirmed pre-fix bugs):**
-1. `z3:find_up_no_reentry_focus_level` (`sat`) — `findUp` re-visits focus and focus-level siblings across ancestor levels.
-2. `z3:find_up_single_visit_ancestors` (`sat`) — `findUp` re-visits ancestors via `findLeftOrRight(~checkFocus=true)`.
-3. `z3:find_up_complements_find_left_or_right` (`sat`) — `visits(findLeftOrRight) + visits(findUp) > N`.
-4. `z3:find_down_single_visit_descendants` (`sat`) — `findDown` re-visits leftmost child's descendants.
-5. `z3:find_exact_tree_size_on_miss` (`sat`) — `find` visits strictly more than `N` nodes on a miss.
-6. `real_find_up_single_visit_and_no_reentry` — compiled `findUp` re-visits lower-level subtrees.
-7. `real_find_up_hits_and_search_order` — compiled `findUp` re-enters focus level and returns same-level nodes.
-8. `real_find_down_single_visit_and_hits` — compiled `findDown` re-visits leftmost child's descendants.
-9. `real_find_exact_partition_all_positions` — compiled `find` performs redundant visits on misses.
+**Passing checks (11):**
+1. `code_to_model_sync` — confirms `src/Relude_TreeZipper.{res,res.mjs}` matches the modeled fixed implementation (`findUp` uses `findInFocus` + `findLeftOrRight(~checkFocus=false, ...)`, `findDown` delegates to `moveDown` + `findRight`, and `find` delegates to `findLeftOrRight` + `findUp`).
+2. `z3:find_up_no_reentry_focus_level` (`unsat`) — proved: `findUp` never re-enters focus subtree or focus-level siblings.
+3. `z3:find_up_single_visit_ancestors` (`unsat`) — proved: `findUp` visits each ancestor and ancestor-level sibling subtree at most once.
+4. `z3:find_up_complements_find_left_or_right` (`unsat`) — proved: `findLeftOrRight` and `findUp` form a disjoint partition of the entire tree.
+5. `z3:find_down_single_visit_descendants` (`unsat`) — proved: `findDown` visits every strict descendant exactly once.
+6. `z3:find_exact_tree_size_on_miss` (`unsat`) — proved: `find` on a miss visits every node in the tree exactly once.
+7. `z3:find_up_root_zero_visits` (`unsat`) — proved: `findUp` at root performs 0 visits.
+8. `real_find_up_single_visit_and_no_reentry` — 53/53 positions across 4 trees had 0 duplicate visits and exact complement of `findLeftOrRight`.
+9. `real_find_up_hits_and_search_order` — 12/12 hit/miss and search-order checks passed.
+10. `real_find_down_single_visit_and_hits` — 53/53 positions visited every strict descendant exactly once in DFS order.
+11. `real_find_exact_partition_all_positions` — 53/53 positions visited every node exactly once on miss and found every target.
 
 ## Step 4: Update Verification and Move the Sync Commit
 

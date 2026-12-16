@@ -3,10 +3,10 @@
  * Formal verification suite for Relude_TreeZipper.findUp, findDown, and find
  * single-visit / no-reentry traversal invariants.
  *
- * Sync commit: ac98a3d (pre-fix baseline on rescript-v12)
+ * Sync commit: d62a824 (fix(tree-zipper): avoid redundant subtree traversal in findUp)
  * Covers:
- *   - src/Relude_TreeZipper.res:682-712 (findUp, findDown, find)
- *   - compiled src/Relude_TreeZipper.res.mjs:462-495
+ *   - src/Relude_TreeZipper.res:682-710 (findUp, findDown, find)
+ *   - compiled src/Relude_TreeZipper.res.mjs:462-492
  *
  * Zero external npm dependencies (Node built-ins + Z3 CLI + compiled .res.mjs modules).
  * Exit code: 0 if all checks pass, 1 if any check fails.
@@ -168,44 +168,50 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     }
   }
 
-  // Pre-fix baseline checks
+  // Post-fix checks
   const resFindUp = resSrc.match(/and findUp:[\s\S]*?and findDown:/);
   if (
     !resFindUp ||
-    !resFindUp[0].includes("parentZipper\n      ->(findLeftOrRight(pred, _))")
+    !resFindUp[0].includes("findInFocus(pred, _)") ||
+    !resFindUp[0].includes("findLeftOrRight(~checkFocus=false, pred, _)")
   ) {
     syncIssues.push(
-      "Relude_TreeZipper.findUp (.res) no longer matches modeled pre-fix baseline (update model.smt2!)"
+      "Relude_TreeZipper.findUp (.res) does not match modeled fixed implementation (update model.smt2!)"
     );
   }
 
   const mjsFindUp = mjsSrc.match(/function findUp\([\s\S]*?function findRight\(/);
   if (
     !mjsFindUp ||
-    !mjsFindUp[0].includes("findLeftOrRight(undefined, pred, parentZipper)")
+    !mjsFindUp[0].includes("findInFocus(pred, parentZipper)") ||
+    !mjsFindUp[0].includes("findLeftOrRight(false, pred, parentZipper)")
   ) {
     syncIssues.push(
-      "Relude_TreeZipper.findUp (.res.mjs) no longer matches modeled pre-fix baseline (update model.smt2!)"
+      "Relude_TreeZipper.findUp (.res.mjs) does not match modeled fixed implementation (update model.smt2!)"
     );
   }
 
   const mjsFindDown = mjsSrc.match(/function findDown\([\s\S]*?function find\(/);
+  const mjsFindDownBody = mjsFindDown ? mjsFindDown[0].slice("function findDown(".length) : "";
   if (
     !mjsFindDown ||
-    !mjsFindDown[0].includes("findDown(pred, childZipper)")
+    !mjsFindDownBody.includes("findRight(undefined, pred, extra)") ||
+    mjsFindDownBody.includes("findDown(")
   ) {
     syncIssues.push(
-      "Relude_TreeZipper.findDown (.res.mjs) no longer matches modeled pre-fix baseline (update model.smt2!)"
+      "Relude_TreeZipper.findDown (.res.mjs) does not match modeled fixed implementation (update model.smt2!)"
     );
   }
 
   const mjsFind = mjsSrc.match(/function find\([\s\S]*?function insertTreeWithPushLeft\(/);
   if (
     !mjsFind ||
-    !mjsFind[0].includes("findDown(pred, zipper)")
+    !mjsFind[0].includes("findLeftOrRight(undefined, pred, zipper)") ||
+    !mjsFind[0].includes("findUp(pred, zipper)") ||
+    mjsFind[0].includes("findDown(pred, zipper)")
   ) {
     syncIssues.push(
-      "Relude_TreeZipper.find (.res.mjs) no longer matches modeled pre-fix baseline (update model.smt2!)"
+      "Relude_TreeZipper.find (.res.mjs) does not match modeled fixed implementation (update model.smt2!)"
     );
   }
 
@@ -214,7 +220,7 @@ console.log("=== 1. Code-to-Model Sync Check ===");
     "code_to_model_sync",
     syncIssues.length === 0,
     syncIssues.length === 0
-      ? "src/Relude_TreeZipper.{res,res.mjs} matches modeled pre-fix baseline"
+      ? "src/Relude_TreeZipper.{res,res.mjs} matches modeled fixed implementation"
       : syncIssues.join("; ")
   );
 }
