@@ -15,7 +15,7 @@ Relude follows Haskell, PureScript, and Bastet typeclass conventions rather than
 - **Data-last argument order.** Most functions take the target collection or container last (`Array.map(f, xs)`, `Array.foldLeft(f, init, xs)`, `Array.foldRight(f, init, xs)`). One exception is `bind(xs, f)`, which is data-first to match Haskell `>>=`.
 - **Pipe-first requires `_` placeholders.** ReScript v12 is uncurried by default and uses `->` (pipe-first). Piping into data-last functions requires an explicit `_` placeholder at the last position, such as `xs->Relude_Array.foldLeft(f, init, _)`.
 - **Unlabeled arguments.** Core functions and Bastet typeclass instances use unlabeled positional arguments.
-- **Currying.** Most collection functions are flat uncurried multi-argument functions (`foldLeft: (('b, 'a) => 'b, 'b, array<'a>) => 'b`). Some module functions and combinators use 2-step staged arrows (`Relude_Option_Instances.foldLeft`, `Relude_Function.compose`).
+- **Currying.** Most collection functions are flat uncurried multi-argument functions (`foldLeft: (('b, 'a) => 'b, 'b, array<'a>) => 'b`). Use trailing `...` to partially apply leading arguments (`Relude_Array.foldLeft(f, init, ...)`). Some module functions and combinators use 2-step staged arrows (`Relude_Option_Instances.foldLeft`, `Relude_Function.compose`).
 - **Fold callback order.**
   - `foldLeft` passes `(acc, item) => acc`.
   - `foldRight` passes `(item, acc) => acc`, matching Haskell `foldr` (`f(x1, f(x2, init))`). This differs from ReScript `Stdlib`'s `Array.reduceRight` and `List.reduceReverse`, which pass `(acc, item) => acc`.
