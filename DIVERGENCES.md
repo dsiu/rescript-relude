@@ -505,21 +505,17 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 
 ---
 
-### 28. `Relude_Int.fromString`, `Relude_Float.fromString`, `Relude_String.toInt`, and `Relude_String.toFloat`: Restore strict full-string numeric parsing (v12-port bug fix)
+### 28. `Relude_Set.subset`: Fix inverted upstream docstring and add unit tests (docstring-only fix; runtime behavior matches upstream)
 
-- **PR / Commits:** `fix/strict-numeric-parsing` (`8a00f21`)
-- **Affected functions:**
-  - `Relude_Int.fromString` ([src/Relude_Int.res](src/Relude_Int.res))
-  - `Relude_Float.fromString` ([src/Relude_Float.res](src/Relude_Float.res))
-  - `Relude_String.toInt` and `Relude_String.toFloat` ([src/Relude_String.res](src/Relude_String.res))
-- **Initial v12 port behavior (diverging from upstream `relude/src/Relude_{Int,Float,String}.re`):**
-  - Delegated directly to ReScript v12 `Int.fromString` (`parseInt`) and `Float.fromString` (`parseFloat`), which ignore leading whitespace and parse leading numeric prefixes while silently discarding trailing characters.
-  - Consequently, `Int.fromString("3z") == Some(3)`, `Int.fromString("57.3") == Some(57)`, `Int.fromString("0o17") == Some(0)`, `Int.fromString("0b101") == Some(0)`, `Float.fromString("3.14a") == Some(3.14)`, `Float.fromString("3.4.5") == Some(3.4)`, `Float.fromString("1e") == Some(1.0)`, and `Float.fromString("Infinitya") == Some(Infinity)` — requiring 5 `Skip.test`s and 2 commented-out tests.
-- **New behavior in this port (restores upstream strict full-string parsing parity):**
-  - `Relude_Int.fromString` validates full-string regexes (scoped locally inside `fromString` so no extra exports leak) for decimal (`/^[+-]?[0-9]+$/`, radix 10), hexadecimal (`/^[+-]?0[xX][0-9a-fA-F]+$/`, radix 16), octal (`/^[+-]?0[oO][0-7]+$/`, stripping `0o`/`0O`, radix 8), and binary (`/^[+-]?0[bB][01]+$/`, stripping `0b`/`0B`, radix 2) before delegating to `Int.fromString(~radix=...)`, enforcing signed 32-bit bounds `[-2147483648, 2147483647]` and rejecting whitespace, floats, and trailing junk.
-  - `Relude_Float.fromString` validates `/^[+-]?(?:(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|Infinity)$/` before delegating to `Float.fromString`, rejecting whitespace, multiple decimal points, incomplete exponents, hex prefixes, `NaN`, and trailing junk (including `"Infinitya"`).
-  - `Relude_String.toInt` and `Relude_String.toFloat` delegate directly to `Relude_Int.fromString` and `Relude_Float.fromString`, guaranteeing identical behavior without duplication.
-  - Minor remaining OCaml-vs-JS literal differences: OCaml underscore digit separators (`"1_000"`), unsigned 32-bit hex wraparound (`"0x80000000"` -> `None` instead of wrapping to `Int.bottom`), lowercase `"infinity"`, and C99 hex floats in `Float.fromString` are not accepted.
-- **Public signature impact:** None. Exported names, types (`string => option<int>`, `string => option<float>`), and module shapes are unchanged (verified via `npx rescript-tools doc`).
-- **Formal verification:** `node verification/strict-numeric-parsing/verify.mjs` (11/11 checks, Z3 `QF_SLIA` + Node; skill `.claude/skills/verify-strict-numeric-parsing/SKILL.md`).
-- **Regression tests:** Un-skipped all 5 `Skip.test`s and restored the 2 commented `Relude_String_test` `toFloat` tests across `__tests__/Relude_Int_test.res`, `__tests__/Relude_Float_test.res`, and `__tests__/Relude_String_test.res`, plus parameterized `testAll` suites covering signs, hex/octal/binary, 32-bit bounds/overflow, scientific notation, `±Infinity`, whitespace, and trailing junk.
+- **PR / Commits:** `fix/set-subset-doc-and-tests` (`eb74bfc`)
+- **Affected function:**
+  - `Relude_Set.subset` and `Relude_Set.WithOrd.subset` ([src/Relude_Set.res](src/Relude_Set.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Set.re:150-155` and `relude/__tests__/Relude_Set_test.re`):**
+  - The runtime implementation delegates directly to `Belt.Set.subset(a, b)`, which returns `true` iff `a` is a subset of `b` (`a ⊆ b`, matching pipe-first `s1->Set.subset(s2)`).
+  - However, upstream's docstring stated `[subset(s1, s2)] will return [true] if [s2] is a subset of [s1].` (inverted argument order), and upstream `__tests__/Relude_Set_test.re` had zero tests for `subset`.
+- **New behavior in this port:**
+  - **Runtime behavior is unchanged** and preserves 100% upstream parity (`Belt.Set.subset(a, b)` checks `a ⊆ b`).
+  - Fixed `@ocaml.doc` on `Relude_Set.subset` to state `[subset(s1, s2)] will return [true] if [s1] is a subset of [s2].` with `{[ ... ]}` examples demonstrating both `subset(s1, s2) == true` and `subset(s2, s1) == false`.
+- **Public signature impact:** None. Exported name, type (`let subset: (t<'value, 'id>, t<'value, 'id>) => bool`), and compiled `src/Relude_Set.res.mjs` are unchanged.
+- **Formal verification:** `node verification/set-subset/verify.mjs` (11/11 checks, Z3 `QF_BV` + Node; skill `.claude/skills/verify-set-subset/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Set_test.res` (5 new tests covering empty sets, equal sets, strict subset/superset argument order, disjoint sets, and partial overlap).
