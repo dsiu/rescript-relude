@@ -537,3 +537,24 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
   - Updated `@ocaml.doc` comments in `src/Relude_Int.res`, `src/Relude_Float.res`, and `src/Relude_String.res`, added a summary in [README.md](README.md), and replaced the 5 skipped upstream parser tests (plus 2 commented `toFloat` tests) with active Jest tests covering ReScript `Stdlib` semantics.
 - **Public signature impact:** None. Exported names, types (`string => option<int>` and `string => option<float>`), and compiled `.res.mjs` runtime behavior are unchanged from `rescript-v12`.
 - **Tests:** `__tests__/Relude_Int_test.res`, `__tests__/Relude_Float_test.res`, and `__tests__/Relude_String_test.res`.
+
+---
+
+### 30. `Relude_TreeZipper.findUp`, `findDown`, and `find`: Eliminate redundant subtree re-traversal (upstream bug fix)
+
+- **PR / Commits:** `fix/tree-zipper-find-up` (`d62a824`)
+- **Affected functions:**
+  - `Relude_TreeZipper.findUp` ([src/Relude_TreeZipper.res](src/Relude_TreeZipper.res))
+  - `Relude_TreeZipper.findDown` ([src/Relude_TreeZipper.res](src/Relude_TreeZipper.res))
+  - `Relude_TreeZipper.find` ([src/Relude_TreeZipper.res](src/Relude_TreeZipper.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_TreeZipper.re:671-709`):**
+  - `findUp` called `parentZipper->findLeftOrRight(pred)` (with default `~checkFocus=true`), which invoked `findInFocusAndChildren(pred, parentZipper)` at every ancestor level — re-searching the parent's entire subtree including the starting focus, its siblings, and every previously searched lower-level subtree ($O(h \cdot N)$ redundant predicate evaluations on misses; upstream even noted `// TODO: I think this is repeatedly searching some of the same values as we move up`), and causing `findUp` to return same-level siblings or the starting focus itself.
+  - `findDown` called `childZipper->findRight(pred)` (which already searches every descendant of `zipper` via `findInFocusAndChildren` across all children) and then fell back on a miss to `childZipper->findDown(pred)`, redundantly re-traversing the leftmost spine.
+  - `find` called `findLeftOrRight(pred)` (which already searches `zipper`, all of `zipper`'s descendants, and all of `zipper`'s siblings), then `findUp(pred)`, and then fell back on a miss to `findDown(pred)`, redundantly re-searching `zipper`'s descendants.
+- **New behavior in this port:**
+  - `findUp` checks `parentZipper->findInFocus(pred, _)`, then `parentZipper->findLeftOrRight(~checkFocus=false, pred, _)` (parent's left and right sibling subtrees only, never descending back into `parentZipper`'s children), then recurses upward via `parentZipper->findUp(pred, _)`. Every node above `zipper`'s level is visited at most once, and `findLeftOrRight(z)` ⊔ `findUp(z)` forms an exact disjoint partition of the entire tree.
+  - `findDown` delegates directly to `zipper->moveDown->Relude_Option.flatMap(findRight(pred, ...), _)`, visiting every strict descendant of `zipper` exactly once in DFS pre-order.
+  - `find` delegates to `findLeftOrRight(pred, _)` followed by `findUp(pred, _)`, visiting every node in the tree **exactly once** on a miss (`visits == Tree.size(tree)`) while preserving identical hit results and search order.
+- **Public signature impact:** None. Exported names, types, docstrings, and `.res.mjs` exports are unchanged (verified via `npx rescript-tools doc`).
+- **Formal verification:** `node verification/tree-zipper-find-up/verify.mjs` (11/11 checks, Z3 `QF_LIA` + Node across 53 focus positions; skill `.claude/skills/verify-tree-zipper-find-up/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_TreeZipper_test.res` (`findUp avoids redundant visits and does not re-enter focus level`, `findDown visits strict descendants once in DFS order`, `find visits every node in the tree exactly once on miss`).

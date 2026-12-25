@@ -901,6 +901,107 @@ describe("TreeZipper", () => {
     expect(actual)->toEqual(expected)
   })
 
+  test("findUp avoids redundant visits and does not re-enter focus level", () => {
+    let z212 =
+      testTree1
+      ->fromTree
+      ->(moveDownTimes(3, _))
+      ->Option.flatMap(moveRight, _)
+      ->Option.getOrThrow
+    let visited = ref(list{})
+    let miss = z212->findUp(a => {
+      visited := list{a, ...visited.contents}
+      false
+    }, _)
+    let parentHit = z212->findUp(a => a == 21, _)->Option.map(getFocusValue, _)
+    let uncleHit = z212->findUp(a => a == 22, _)->Option.map(getFocusValue, _)
+    let cousinHit = z212->findUp(a => a == 311, _)->Option.map(getFocusValue, _)
+    let rootHit = z212->findUp(a => a == 1, _)->Option.map(getFocusValue, _)
+    let sameLevelSibling = z212->findUp(a => a == 211, _)
+    let sameLevelFocus = z212->findUp(a => a == 212, _)
+    let rootFindUp = testTree1->fromTree->findUp(_ => true, _)
+    expect((
+      miss,
+      List.reverse(visited.contents),
+      parentHit,
+      uncleHit,
+      cousinHit,
+      rootHit,
+      sameLevelSibling,
+      sameLevelFocus,
+      rootFindUp,
+    ))->toEqual((
+      None,
+      list{21, 22, 23, 2, 3, 31, 311, 4, 1},
+      Some(21),
+      Some(22),
+      Some(311),
+      Some(1),
+      None,
+      None,
+      None,
+    ))
+  })
+
+  test("findDown visits strict descendants once in DFS order", () => {
+    let rootVisited = ref(list{})
+    let rootMiss = testTree1->fromTree->findDown(a => {
+      rootVisited := list{a, ...rootVisited.contents}
+      false
+    }, _)
+    let leaf = testTree1->fromTree->(moveDownTimes(3, _))->Option.getOrThrow
+    let leafVisited = ref(list{})
+    let leafMiss = leaf->findDown(a => {
+      leafVisited := list{a, ...leafVisited.contents}
+      false
+    }, _)
+    expect((rootMiss, List.reverse(rootVisited.contents), leafMiss, leafVisited.contents))->toEqual(
+      (None, list{2, 21, 211, 212, 22, 23, 3, 31, 311, 4}, None, list{}),
+    )
+  })
+
+  test("find visits every node in the tree exactly once on miss", () => {
+    let countMiss = z => {
+      let visits = ref(list{})
+      let res = z->find(a => {
+        visits := list{a, ...visits.contents}
+        false
+      }, _)
+      let ordered = List.reverse(visits.contents)
+      (res, List.length(ordered), List.length(List.Int.distinct(ordered)))
+    }
+    let zRoot = testTree1->fromTree
+    let zMid = zRoot->moveDown->Option.flatMap(moveRight, _)->Option.getOrThrow
+    let zDeep = zRoot->(moveDownTimes(3, _))->Option.flatMap(moveRight, _)->Option.getOrThrow
+    let zDeep2 =
+      testTree2
+      ->fromTree
+      ->(moveDownTimes(2, _))
+      ->Option.flatMap(moveRightTimes(3, _), _)
+      ->Option.flatMap(moveDown, _)
+      ->Option.flatMap(moveRightTimes(2, _), _)
+      ->Option.flatMap(moveDown, _)
+      ->Option.flatMap(moveRightTimes(2, _), _)
+      ->Option.getOrThrow
+    expect((
+      countMiss(zRoot),
+      countMiss(zMid),
+      countMiss(zDeep),
+      countMiss(zDeep2),
+      zDeep->find(a => a == 211, _)->Option.map(getFocusValue, _),
+      zDeep->find(a => a == 311, _)->Option.map(getFocusValue, _),
+      zDeep->find(a => a == 1, _)->Option.map(getFocusValue, _),
+    ))->toEqual((
+      (None, 11, 11),
+      (None, 11, 11),
+      (None, 11, 11),
+      (None, 24, 24),
+      Some(211),
+      Some(311),
+      Some(1),
+    ))
+  })
+
   test("insertTreeWithPushLeft", () => {
     let actual =
       testTree1
