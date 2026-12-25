@@ -519,3 +519,21 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 - **Public signature impact:** None. Exported name, type (`let subset: (t<'value, 'id>, t<'value, 'id>) => bool`), and compiled `src/Relude_Set.res.mjs` are unchanged.
 - **Formal verification:** `node verification/set-subset/verify.mjs` (11/11 checks, Z3 `QF_BV` + Node; skill `.claude/skills/verify-set-subset/SKILL.md`).
 - **Regression tests:** `__tests__/Relude_Set_test.res` (5 new tests covering empty sets, equal sets, strict subset/superset argument order, disjoint sets, and partial overlap).
+
+---
+
+### 29. `Relude_Int.fromString`, `Relude_Float.fromString`, `Relude_String.toInt`, and `Relude_String.toFloat`: Keep ReScript `Stdlib` numeric parsing (JavaScript semantics)
+
+- **PR / Branch:** PR #33 (`fix/strict-numeric-parsing`)
+- **Affected functions:**
+  - `Relude_Int.fromString` ([src/Relude_Int.res](src/Relude_Int.res))
+  - `Relude_Float.fromString` ([src/Relude_Float.res](src/Relude_Float.res))
+  - `Relude_String.toInt`, `Relude_String.toFloat` ([src/Relude_String.res](src/Relude_String.res))
+- **Upstream behavior (verified against `relude/src/Relude_{Int,Float,String}.re`):**
+  - Upstream Relude wrapped OCaml `int_of_string` and `float_of_string`, which reject trailing non-numeric characters and return `None` for inputs such as `"3z"`, `"57.3"`, `"3.14a"`, and `"3.4.5"`.
+- **Intentional behavior in this port:**
+  - All four functions delegate directly to ReScript `Stdlib`'s `Int.fromString` (JavaScript `parseInt` with 32-bit signed integer bounds `[-2147483648, 2147483647]`) and `Float.fromString` (JavaScript `parseFloat`) to keep runtime behavior close to JavaScript with zero custom parser overhead.
+  - Leading numeric prefixes parse as `Some(...)` (for example `Int.fromString("3z") == Some(3)`, `Int.fromString("3.14") == Some(3)`, `Float.fromString("3.14a") == Some(3.14)`, `Float.fromString("3.4.5") == Some(3.4)`).
+  - Updated `@ocaml.doc` comments in `src/Relude_Int.res`, `src/Relude_Float.res`, and `src/Relude_String.res`, added a summary in [README.md](README.md), and replaced the 5 skipped upstream parser tests (plus 2 commented `toFloat` tests) with active Jest tests covering ReScript `Stdlib` semantics.
+- **Public signature impact:** None. Exported names, types (`string => option<int>` and `string => option<float>`), and compiled `.res.mjs` runtime behavior are unchanged from `rescript-v12`.
+- **Tests:** `__tests__/Relude_Int_test.res`, `__tests__/Relude_Float_test.res`, and `__tests__/Relude_String_test.res`.

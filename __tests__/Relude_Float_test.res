@@ -310,9 +310,23 @@ describe("Float", () => {
 
   test("fromString failure on empty", () => expect(Float.fromString(""))->toEqual(None))
 
-  Skip.test("fromString failure on mixed", () => expect(Float.fromString("3.14a"))->toEqual(None))
+  test("fromString parses leading prefix on mixed (JS parseFloat semantics)", () =>
+    expect(Float.fromString("3.14a"))->toEqual(Some(3.14))
+  )
 
   test("fromString failure on alpha", () => expect(Float.fromString("abc"))->toEqual(None))
+
+  testAll(
+    "fromString ReScript Stdlib / JS parseFloat cases",
+    list{
+      ("-5.25E2", Some(-525.0)),
+      ("3.4.5", Some(3.4)),
+      (" 3.14 ", Some(3.14)),
+      ("Infinity", Some(Float.infinity)),
+      ("NaN", None),
+    },
+    ((input, expected)) => expect(Float.fromString(input))->toEqual(expected),
+  )
 
   test("show 1.0", () => expect(Float.show(1.0))->toEqual("1"))
 

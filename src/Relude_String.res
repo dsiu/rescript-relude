@@ -748,12 +748,13 @@ built-in [string_of_int()].
 let fromInt: int => string = Int.toString(_)
 
 @ocaml.doc("
-[toInt(str)] returns [Some(n)] if [str] is a valid string representation of the
-integer [n]. Otherwise, the return value is [None].
+[toInt(str)] delegates to ReScript [Stdlib.Int.fromString] (JavaScript
+[parseInt] with 32-bit signed integer bounds checks). Returns [Some(n)] when
+the leading prefix parses to a 32-bit integer, or [None] otherwise.
 
 {[
   toInt(\"42\") == Some(42);
-  toInt(\"42.3\") == None;
+  toInt(\"42.3\") == Some(42);
   toInt(\"four\") == None;
   toInt(\"\") == None;
 ]}
@@ -774,12 +775,14 @@ when specifying [x].
 let fromFloat: float => string = Float.toString(_)
 
 @ocaml.doc("
-[toFloat(str)] returns [Some(x)] if [str] is a valid string representation of
-the float value [x]. Otherwise, the return value is [None].
+[toFloat(str)] delegates to ReScript [Stdlib.Float.fromString] (JavaScript
+[parseFloat]). Returns [Some(x)] when the leading prefix parses to a float, or
+[None] otherwise.
 
 {[
   toFloat(\"42\") == Some(42.0);
   toFloat(\"42.3\") == Some(42.3);
+  toFloat(\"42.3a\") == Some(42.3);
   toFloat(\"123400000\") == Some(123400000.0);
   toFloat(\"four\") == None;
   toFloat(\"\") == None;

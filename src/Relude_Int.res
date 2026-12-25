@@ -232,18 +232,21 @@ module Show: SHOW with type t = int = {
 }
 
 @ocaml.doc("
-[Int.fromString] attempts to parse the given string as an integer. If the given
-string is a valid integer, [Some] is returned, otherwise [None].
+[Int.fromString] delegates to ReScript [Stdlib.Int.fromString] (JavaScript
+[parseInt] with 32-bit signed integer bounds checks). If the leading prefix
+parses to an integer within [[-2147483648, 2147483647]], [Some] is returned,
+otherwise [None].
 
-Note that unlike [parseInt] in JavaScript, this won't return \"the good part\" up
-until it fails to parse. If any part of the provided string is not a valid
-[int], the whole thing fails to parse and returns [None].
+Note: This matches JavaScript [parseInt] rather than OCaml [int_of_string], so
+leading numeric prefixes in mixed or decimal strings parse instead of returning
+[None].
 
 {[
   Int.fromString(\"57\") == Some(57);
   Int.fromString(\"0x1a\") == Some(26);
-  Int.fromString(\"57.3\") == None;
-  Int.fromString(\"3dozen\") == None;
+  Int.fromString(\"57.3\") == Some(57);
+  Int.fromString(\"3dozen\") == Some(3);
+  Int.fromString(\"abc\") == None;
 ]}
 ")
 let fromString: string => option<int> = Int.fromString(_)

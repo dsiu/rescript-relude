@@ -312,13 +312,18 @@ module Show: SHOW with type t = float = {
 }
 
 @ocaml.doc("
-[Float.fromString] attempts to parse the provided string, returning [Some] float
-if the input string is a valid floating point number or [None] otherwise.
+[Float.fromString] delegates to ReScript [Stdlib.Float.fromString] (JavaScript
+[parseFloat]), returning [Some] float when a leading numeric prefix parses and
+[None] otherwise.
+
+Note: This matches JavaScript [parseFloat] rather than OCaml [float_of_string],
+so trailing non-numeric characters after a valid prefix are ignored.
 
 {[
   Float.fromString(\"1000.0\") == Some(1000.0);
   Float.fromString(\"-5.25E2\") == Some(-525.0);
-  Float.fromString(\"3.4.5\") == None;
+  Float.fromString(\"3.4.5\") == Some(3.4);
+  Float.fromString(\"abc\") == None;
 ]}
 ")
 let fromString: string => option<float> = Float.fromString
