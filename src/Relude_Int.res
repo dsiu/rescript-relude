@@ -232,46 +232,24 @@ module Show: SHOW with type t = int = {
 }
 
 @ocaml.doc("
-[Int.fromString] attempts to parse the given string as an integer. If the given
-string is a valid integer, [Some] is returned, otherwise [None].
+[Int.fromString] delegates to ReScript [Stdlib.Int.fromString] (JavaScript
+[parseInt] with 32-bit signed integer bounds checks). If the leading prefix
+parses to an integer within [[-2147483648, 2147483647]], [Some] is returned,
+otherwise [None].
 
-Note that unlike [parseInt] in JavaScript, this won't return \"the good part\" up
-until it fails to parse. If any part of the provided string is not a valid
-[int], the whole thing fails to parse and returns [None].
+Note: This matches JavaScript [parseInt] rather than OCaml [int_of_string], so
+leading numeric prefixes in mixed or decimal strings parse instead of returning
+[None].
 
 {[
   Int.fromString(\"57\") == Some(57);
   Int.fromString(\"0x1a\") == Some(26);
-  Int.fromString(\"57.3\") == None;
-  Int.fromString(\"3dozen\") == None;
+  Int.fromString(\"57.3\") == Some(57);
+  Int.fromString(\"3dozen\") == Some(3);
+  Int.fromString(\"abc\") == None;
 ]}
 ")
-let fromString: string => option<int> = {
-  let decimalIntRegex = %re("/^[+-]?[0-9]+$/")
-  let hexIntRegex = %re("/^[+-]?0[xX][0-9a-fA-F]+$/")
-  let octalIntRegex = %re("/^[+-]?0[oO][0-7]+$/")
-  let binaryIntRegex = %re("/^[+-]?0[bB][01]+$/")
-  let octalPrefixRegex = %re("/0[oO]/")
-  let binaryPrefixRegex = %re("/0[bB]/")
-
-  s =>
-    switch RegExp.test(decimalIntRegex, s) {
-    | true => Int.fromString(s, ~radix=10)
-    | false =>
-      switch RegExp.test(hexIntRegex, s) {
-      | true => Int.fromString(s, ~radix=16)
-      | false =>
-        switch RegExp.test(octalIntRegex, s) {
-        | true => s->String.replaceRegExp(octalPrefixRegex, "")->Int.fromString(~radix=8)
-        | false =>
-          switch RegExp.test(binaryIntRegex, s) {
-          | true => s->String.replaceRegExp(binaryPrefixRegex, "")->Int.fromString(~radix=2)
-          | false => None
-          }
-        }
-      }
-    }
-}
+let fromString: string => option<int> = Int.fromString(_)
 
 module Additive = {
   include BsBastet.Int.Additive

@@ -19,5 +19,6 @@ Relude follows Haskell, PureScript, and Bastet typeclass conventions rather than
 - **Fold callback order.**
   - `foldLeft` passes `(acc, item) => acc`.
   - `foldRight` passes `(item, acc) => acc`, matching Haskell `foldr` (`f(x1, f(x2, init))`). This differs from ReScript `Stdlib`'s `Array.reduceRight` and `List.reduceReverse`, which pass `(acc, item) => acc`.
+- **Numeric string parsing.** `Relude_Int.fromString`, `Relude_Float.fromString`, `Relude_String.toInt`, and `Relude_String.toFloat` delegate directly to ReScript `Stdlib`'s `Int.fromString` and `Float.fromString` to stay close to JavaScript `parseInt` and `parseFloat` semantics (leading numeric prefixes in strings such as `"3z"`, `"3.14"`, and `"3.14a"` parse instead of returning `None`). See [DIVERGENCES.md](DIVERGENCES.md) for details.
 
 For data-first, pipe-first (`->`) utilities that extend ReScript `Stdlib` directly without `_` placeholders, use `rescript-stdlib-fp`.

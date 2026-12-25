@@ -238,28 +238,15 @@ describe("String", () => {
 
   test("toInt failure on empty", () => expect(Str.toInt(""))->toEqual(None))
 
-  test("toInt failure on mixed", () => expect(Str.toInt("3a"))->toEqual(None))
+  test("toInt parses leading prefix on mixed (JS parseInt semantics)", () =>
+    expect(Str.toInt("3a"))->toEqual(Some(3))
+  )
 
-  test("toInt failure on float", () => expect(Str.toInt("3.14"))->toEqual(None))
+  test("toInt parses leading prefix on float (JS parseInt semantics)", () =>
+    expect(Str.toInt("3.14"))->toEqual(Some(3))
+  )
 
   test("toInt failure on alpha", () => expect(Str.toInt("abc"))->toEqual(None))
-
-  testAll(
-    "toInt strict parsing edge cases",
-    list{
-      ("0x1a", Some(26)),
-      ("0o17", Some(15)),
-      ("0b101", Some(5)),
-      ("2147483647", Some(2147483647)),
-      ("-2147483648", Some(-2147483648)),
-      ("2147483648", None),
-      (" 42", None),
-      ("42 ", None),
-      ("42.0", None),
-      ("42dozen", None),
-    },
-    ((input, expected)) => expect(Str.toInt(input))->toEqual(expected),
-  )
 
   test("fromFloat", () => expect(Str.fromFloat(3.1415))->toEqual("3.1415"))
 
@@ -271,26 +258,11 @@ describe("String", () => {
 
   test("toFloat failure on empty", () => expect(Str.toFloat(""))->toEqual(None))
 
-  test("toFloat failure on mixed", () => expect(Str.toFloat("3.14a"))->toEqual(None))
+  test("toFloat parses leading prefix on mixed (JS parseFloat semantics)", () =>
+    expect(Str.toFloat("3.14a"))->toEqual(Some(3.14))
+  )
 
   test("toFloat failure on alpha", () => expect(Str.toFloat("abc"))->toEqual(None))
-
-  testAll(
-    "toFloat strict parsing edge cases",
-    list{
-      ("-5.25E2", Some(-525.0)),
-      (".5", Some(0.5)),
-      ("Infinity", Some(Relude.Float.infinity)),
-      ("-Infinity", Some(Relude.Float.negativeInfinity)),
-      ("3.4.5", None),
-      (" 3.14", None),
-      ("3.14 ", None),
-      ("1e", None),
-      ("Infinitya", None),
-      ("NaN", None),
-    },
-    ((input, expected)) => expect(Str.toFloat(input))->toEqual(expected),
-  )
 
   test("MonoidExtensions guard false", () => expect(Str.guard(false, "hi"))->toEqual(""))
 

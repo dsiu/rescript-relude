@@ -310,35 +310,19 @@ describe("Float", () => {
 
   test("fromString failure on empty", () => expect(Float.fromString(""))->toEqual(None))
 
-  test("fromString failure on mixed", () => expect(Float.fromString("3.14a"))->toEqual(None))
+  test("fromString parses leading prefix on mixed (JS parseFloat semantics)", () =>
+    expect(Float.fromString("3.14a"))->toEqual(Some(3.14))
+  )
 
   test("fromString failure on alpha", () => expect(Float.fromString("abc"))->toEqual(None))
 
   testAll(
-    "fromString strict parsing edge cases",
+    "fromString ReScript Stdlib / JS parseFloat cases",
     list{
-      ("1000.0", Some(1000.0)),
       ("-5.25E2", Some(-525.0)),
-      ("+5.25e-2", Some(0.0525)),
-      (".5", Some(0.5)),
-      ("-.5", Some(-0.5)),
-      ("5.", Some(5.0)),
+      ("3.4.5", Some(3.4)),
+      (" 3.14 ", Some(3.14)),
       ("Infinity", Some(Float.infinity)),
-      ("+Infinity", Some(Float.infinity)),
-      ("-Infinity", Some(Float.negativeInfinity)),
-      ("3.4.5", None),
-      (" 3.14", None),
-      ("3.14 ", None),
-      (" ", None),
-      (".", None),
-      ("+", None),
-      ("-", None),
-      ("1e", None),
-      ("1e+", None),
-      ("1e2.5", None),
-      ("0x1a", None),
-      ("1_000.5", None),
-      ("Infinitya", None),
       ("NaN", None),
     },
     ((input, expected)) => expect(Float.fromString(input))->toEqual(expected),

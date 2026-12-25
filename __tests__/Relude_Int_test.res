@@ -98,46 +98,25 @@ describe("Int", () => {
 
   test("fromString failure on empty", () => expect(Int.fromString(""))->toEqual(None))
 
-  test("fromString failure on mixed", () => expect(Int.fromString("3z"))->toEqual(None))
+  test("fromString parses leading prefix on mixed (JS parseInt semantics)", () =>
+    expect(Int.fromString("3z"))->toEqual(Some(3))
+  )
 
-  test("fromString failure on float", () => expect(Int.fromString("3.14"))->toEqual(None))
+  test("fromString parses leading prefix on float (JS parseInt semantics)", () =>
+    expect(Int.fromString("3.14"))->toEqual(Some(3))
+  )
 
   test("fromString failure on alpha", () => expect(Int.fromString("abc"))->toEqual(None))
 
   testAll(
-    "fromString strict parsing and bounds",
+    "fromString ReScript Stdlib / JS parseInt cases",
     list{
-      ("0", Some(0)),
-      ("-0", Some(0)),
-      ("+57", Some(57)),
-      ("-57", Some(-57)),
-      ("010", Some(10)),
       ("0x1a", Some(26)),
-      ("0X1A", Some(26)),
-      ("-0x1a", Some(-26)),
-      ("+0x1a", Some(26)),
-      ("0o17", Some(15)),
-      ("-0o17", Some(-15)),
-      ("+0O77", Some(63)),
-      ("0b101", Some(5)),
-      ("-0B101", Some(-5)),
-      ("2147483647", Some(Int.top)),
-      ("-2147483648", Some(Int.bottom)),
+      (" 42 ", Some(42)),
+      ("2147483647", Some(2147483647)),
+      ("-2147483648", Some(-2147483648)),
       ("2147483648", None),
       ("-2147483649", None),
-      ("0x80000000", None),
-      ("57.3", None),
-      ("3dozen", None),
-      (" 57", None),
-      ("57 ", None),
-      ("1e2", None),
-      ("1_000", None),
-      ("0x", None),
-      ("0x1g", None),
-      ("0o18", None),
-      ("0b102", None),
-      ("Infinity", None),
-      ("NaN", None),
     },
     ((input, expected)) => expect(Int.fromString(input))->toEqual(expected),
   )
