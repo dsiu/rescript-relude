@@ -505,7 +505,42 @@ For the initial port's syntax, API-migration, and parser differences (such as `I
 
 ---
 
-### 28. `Relude_TreeZipper.findUp`, `findDown`, and `find`: Eliminate redundant subtree re-traversal (upstream bug fix)
+### 28. `Relude_Set.subset`: Fix inverted upstream docstring and add unit tests (docstring-only fix; runtime behavior matches upstream)
+
+- **PR / Commits:** `fix/set-subset-doc-and-tests` (`eb74bfc`)
+- **Affected function:**
+  - `Relude_Set.subset` and `Relude_Set.WithOrd.subset` ([src/Relude_Set.res](src/Relude_Set.res))
+- **Upstream & initial port behavior (verified against `relude/src/Relude_Set.re:150-155` and `relude/__tests__/Relude_Set_test.re`):**
+  - The runtime implementation delegates directly to `Belt.Set.subset(a, b)`, which returns `true` iff `a` is a subset of `b` (`a ⊆ b`, matching pipe-first `s1->Set.subset(s2)`).
+  - However, upstream's docstring stated `[subset(s1, s2)] will return [true] if [s2] is a subset of [s1].` (inverted argument order), and upstream `__tests__/Relude_Set_test.re` had zero tests for `subset`.
+- **New behavior in this port:**
+  - **Runtime behavior is unchanged** and preserves 100% upstream parity (`Belt.Set.subset(a, b)` checks `a ⊆ b`).
+  - Fixed `@ocaml.doc` on `Relude_Set.subset` to state `[subset(s1, s2)] will return [true] if [s1] is a subset of [s2].` with `{[ ... ]}` examples demonstrating both `subset(s1, s2) == true` and `subset(s2, s1) == false`.
+- **Public signature impact:** None. Exported name, type (`let subset: (t<'value, 'id>, t<'value, 'id>) => bool`), and compiled `src/Relude_Set.res.mjs` are unchanged.
+- **Formal verification:** `node verification/set-subset/verify.mjs` (11/11 checks, Z3 `QF_BV` + Node; skill `.claude/skills/verify-set-subset/SKILL.md`).
+- **Regression tests:** `__tests__/Relude_Set_test.res` (5 new tests covering empty sets, equal sets, strict subset/superset argument order, disjoint sets, and partial overlap).
+
+---
+
+### 29. `Relude_Int.fromString`, `Relude_Float.fromString`, `Relude_String.toInt`, and `Relude_String.toFloat`: Keep ReScript `Stdlib` numeric parsing (JavaScript semantics)
+
+- **PR / Branch:** PR #33 (`fix/strict-numeric-parsing`)
+- **Affected functions:**
+  - `Relude_Int.fromString` ([src/Relude_Int.res](src/Relude_Int.res))
+  - `Relude_Float.fromString` ([src/Relude_Float.res](src/Relude_Float.res))
+  - `Relude_String.toInt`, `Relude_String.toFloat` ([src/Relude_String.res](src/Relude_String.res))
+- **Upstream behavior (verified against `relude/src/Relude_{Int,Float,String}.re`):**
+  - Upstream Relude wrapped OCaml `int_of_string` and `float_of_string`, which reject trailing non-numeric characters and return `None` for inputs such as `"3z"`, `"57.3"`, `"3.14a"`, and `"3.4.5"`.
+- **Intentional behavior in this port:**
+  - All four functions delegate directly to ReScript `Stdlib`'s `Int.fromString` (JavaScript `parseInt` with 32-bit signed integer bounds `[-2147483648, 2147483647]`) and `Float.fromString` (JavaScript `parseFloat`) to keep runtime behavior close to JavaScript with zero custom parser overhead.
+  - Leading numeric prefixes parse as `Some(...)` (for example `Int.fromString("3z") == Some(3)`, `Int.fromString("3.14") == Some(3)`, `Float.fromString("3.14a") == Some(3.14)`, `Float.fromString("3.4.5") == Some(3.4)`).
+  - Updated `@ocaml.doc` comments in `src/Relude_Int.res`, `src/Relude_Float.res`, and `src/Relude_String.res`, added a summary in [README.md](README.md), and replaced the 5 skipped upstream parser tests (plus 2 commented `toFloat` tests) with active Jest tests covering ReScript `Stdlib` semantics.
+- **Public signature impact:** None. Exported names, types (`string => option<int>` and `string => option<float>`), and compiled `.res.mjs` runtime behavior are unchanged from `rescript-v12`.
+- **Tests:** `__tests__/Relude_Int_test.res`, `__tests__/Relude_Float_test.res`, and `__tests__/Relude_String_test.res`.
+
+---
+
+### 30. `Relude_TreeZipper.findUp`, `findDown`, and `find`: Eliminate redundant subtree re-traversal (upstream bug fix)
 
 - **PR / Commits:** `fix/tree-zipper-find-up` (`d62a824`)
 - **Affected functions:**

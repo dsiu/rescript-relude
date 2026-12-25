@@ -238,9 +238,13 @@ describe("String", () => {
 
   test("toInt failure on empty", () => expect(Str.toInt(""))->toEqual(None))
 
-  Skip.test("toInt failure on mixed", () => expect(Str.toInt("3a"))->toEqual(None))
+  test("toInt parses leading prefix on mixed (JS parseInt semantics)", () =>
+    expect(Str.toInt("3a"))->toEqual(Some(3))
+  )
 
-  Skip.test("toInt failure on float", () => expect(Str.toInt("3.14"))->toEqual(None))
+  test("toInt parses leading prefix on float (JS parseInt semantics)", () =>
+    expect(Str.toInt("3.14"))->toEqual(Some(3))
+  )
 
   test("toInt failure on alpha", () => expect(Str.toInt("abc"))->toEqual(None))
 
@@ -254,9 +258,11 @@ describe("String", () => {
 
   test("toFloat failure on empty", () => expect(Str.toFloat(""))->toEqual(None))
 
-  //  test("toFloat failure on mixed", () => expect(Str.toFloat("3.14a"))->toEqual(None))
-  //
-  //  test("toFloat failure on alpha", () => expect(Str.toFloat("abc"))->toEqual(None))
+  test("toFloat parses leading prefix on mixed (JS parseFloat semantics)", () =>
+    expect(Str.toFloat("3.14a"))->toEqual(Some(3.14))
+  )
+
+  test("toFloat failure on alpha", () => expect(Str.toFloat("abc"))->toEqual(None))
 
   test("MonoidExtensions guard false", () => expect(Str.guard(false, "hi"))->toEqual(""))
 

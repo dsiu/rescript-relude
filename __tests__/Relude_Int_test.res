@@ -98,11 +98,28 @@ describe("Int", () => {
 
   test("fromString failure on empty", () => expect(Int.fromString(""))->toEqual(None))
 
-  Skip.test("fromString failure on mixed", () => expect(Int.fromString("3z"))->toEqual(None))
+  test("fromString parses leading prefix on mixed (JS parseInt semantics)", () =>
+    expect(Int.fromString("3z"))->toEqual(Some(3))
+  )
 
-  Skip.test("fromString failure on float", () => expect(Int.fromString("3.14"))->toEqual(None))
+  test("fromString parses leading prefix on float (JS parseInt semantics)", () =>
+    expect(Int.fromString("3.14"))->toEqual(Some(3))
+  )
 
   test("fromString failure on alpha", () => expect(Int.fromString("abc"))->toEqual(None))
+
+  testAll(
+    "fromString ReScript Stdlib / JS parseInt cases",
+    list{
+      ("0x1a", Some(26)),
+      (" 42 ", Some(42)),
+      ("2147483647", Some(2147483647)),
+      ("-2147483648", Some(-2147483648)),
+      ("2147483648", None),
+      ("-2147483649", None),
+    },
+    ((input, expected)) => expect(Int.fromString(input))->toEqual(expected),
+  )
 
   test("toString", () => expect(Int.toString(1))->toEqual("1"))
 })
